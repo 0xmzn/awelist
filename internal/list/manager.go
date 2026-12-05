@@ -13,7 +13,7 @@ func NewManager() *Manager {
 	return &Manager{}
 }
 
-func (m *Manager) AddLink(list types.AwesomeList, link *types.Link, path []string) error {
+func (m *Manager) AddLink(list types.List, link *types.Link, path []string) error {
 	if len(path) == 0 {
 		return fmt.Errorf("path cannot be empty when adding a link")
 	}
@@ -36,7 +36,7 @@ func (m *Manager) AddLink(list types.AwesomeList, link *types.Link, path []strin
 	return nil
 }
 
-func (m *Manager) AddCategory(list *types.AwesomeList, newCat *types.Category, path []string) error {
+func (m *Manager) AddCategory(list *types.List, newCat *types.Category, path []string) error {
 	if len(path) == 0 || (len(path) == 1 && path[0] == ".") {
 		for _, c := range *list {
 			if slug.Make(c.Title) == slug.Make(newCat.Title) {
@@ -62,7 +62,7 @@ func (m *Manager) AddCategory(list *types.AwesomeList, newCat *types.Category, p
 	return nil
 }
 
-func (m *Manager) findCategory(list types.AwesomeList, path []string) (*types.Category, error) {
+func (m *Manager) findCategory(list types.List, path []string) (*types.Category, error) {
 	targetSlug := slug.Make(path[0])
 	var found *types.Category
 
@@ -81,5 +81,5 @@ func (m *Manager) findCategory(list types.AwesomeList, path []string) (*types.Ca
 		return found, nil
 	}
 
-	return m.findCategory(types.AwesomeList(found.Subcategories), path[1:])
+	return m.findCategory(types.List(found.Subcategories), path[1:])
 }

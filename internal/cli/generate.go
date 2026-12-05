@@ -20,7 +20,7 @@ type GenerateCmd struct {
 func (cmd *GenerateCmd) Run(deps *Dependencies) error {
 	store := deps.Store
 
-	var list types.AwesomeList
+	var list types.List
 	var err error
 
 	lock, err := store.LoadLockFile()
@@ -29,7 +29,7 @@ func (cmd *GenerateCmd) Run(deps *Dependencies) error {
 			return fmt.Errorf("failed to load lock file: %w", err)
 		}
 		fmt.Fprintf(os.Stderr, "No lock file found, performing generation without enrichment\n")
-		list, err = store.LoadAwesomeFile()
+		list, err = store.LoadListFile()
 		if err != nil {
 			return fmt.Errorf("failed to load any data source: %w", err)
 		}

@@ -10,21 +10,21 @@ import (
 )
 
 type FileStore struct {
-	awesomeFilePath string
-	lockFilePath    string
+	listFilePath string
+	lockFilePath string
 }
 
 func New(yamlPath, jsonPath string) *FileStore {
 	return &FileStore{yamlPath, jsonPath}
 }
 
-func (fs *FileStore) LoadAwesomeFile() (types.AwesomeList, error) {
-	data, err := os.ReadFile(fs.awesomeFilePath)
+func (fs *FileStore) LoadListFile() (types.List, error) {
+	data, err := os.ReadFile(fs.listFilePath)
 	if err != nil {
 		return nil, err
 	}
 
-	var list types.AwesomeList
+	var list types.List
 	if err := yaml.Unmarshal(data, &list); err != nil {
 		return nil, err
 	}
@@ -47,12 +47,12 @@ func (fs *FileStore) LoadLockFile() (*types.LockFile, error) {
 	return &lock, nil
 }
 
-func (fs *FileStore) WriteAwesomeFile(list types.AwesomeList) error {
+func (fs *FileStore) WriteListFile(list types.List) error {
 	data, err := yaml.Marshal(list)
 	if err != nil {
 		return err
 	}
-	return os.WriteFile(fs.awesomeFilePath, data, 0644)
+	return os.WriteFile(fs.listFilePath, data, 0644)
 }
 
 func (fs *FileStore) WriteLockFile(lock *types.LockFile) error {

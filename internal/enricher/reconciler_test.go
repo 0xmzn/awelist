@@ -15,14 +15,14 @@ func TestReconciler_Reconcile(t *testing.T) {
 
 	tests := []struct {
 		name       string
-		yamlList   types.AwesomeList
-		jsonList   types.AwesomeList
+		yamlList   types.List
+		jsonList   types.List
 		wantURLs   []string
 		checkOrder bool
 	}{
 		{
 			name: "All new links (empty lock file)",
-			yamlList: types.AwesomeList{
+			yamlList: types.List{
 				{Links: []*types.Link{{URL: "https://a.com"}, {URL: "https://b.com"}}},
 			},
 			jsonList: nil,
@@ -30,10 +30,10 @@ func TestReconciler_Reconcile(t *testing.T) {
 		},
 		{
 			name: "All fresh links (no action needed)",
-			yamlList: types.AwesomeList{
+			yamlList: types.List{
 				{Links: []*types.Link{{URL: "https://a.com"}}},
 			},
-			jsonList: types.AwesomeList{
+			jsonList: types.List{
 				{Links: []*types.Link{{
 					URL:          "https://a.com",
 					RepoMetadata: &types.GitRepoMetadata{EnrichedAt: now.Add(-1 * time.Hour)},
@@ -43,10 +43,10 @@ func TestReconciler_Reconcile(t *testing.T) {
 		},
 		{
 			name: "Stale link (older than 24h)",
-			yamlList: types.AwesomeList{
+			yamlList: types.List{
 				{Links: []*types.Link{{URL: "https://old.com"}}},
 			},
-			jsonList: types.AwesomeList{
+			jsonList: types.List{
 				{Links: []*types.Link{{
 					URL:          "https://old.com",
 					RepoMetadata: &types.GitRepoMetadata{EnrichedAt: now.Add(-25 * time.Hour)},
@@ -56,7 +56,7 @@ func TestReconciler_Reconcile(t *testing.T) {
 		},
 		{
 			name: "Mixed: New, New2, Fresh, and Stale",
-			yamlList: types.AwesomeList{
+			yamlList: types.List{
 				{Links: []*types.Link{
 					{URL: "https://new.com"},
 					{URL: "https://new2.com"},
@@ -64,7 +64,7 @@ func TestReconciler_Reconcile(t *testing.T) {
 					{URL: "https://stale.com"},
 				}},
 			},
-			jsonList: types.AwesomeList{
+			jsonList: types.List{
 				{Links: []*types.Link{
 					{
 						URL:          "https://fresh.com",
@@ -81,10 +81,10 @@ func TestReconciler_Reconcile(t *testing.T) {
 		},
 		{
 			name: "Link removed from YAML",
-			yamlList: types.AwesomeList{
+			yamlList: types.List{
 				{Links: []*types.Link{{URL: "https://keep.com"}}},
 			},
-			jsonList: types.AwesomeList{
+			jsonList: types.List{
 				{Links: []*types.Link{
 					{URL: "https://keep.com", RepoMetadata: &types.GitRepoMetadata{EnrichedAt: now}},
 					{URL: "https://deleted.com", RepoMetadata: &types.GitRepoMetadata{EnrichedAt: now.Add(-100 * time.Hour)}},
