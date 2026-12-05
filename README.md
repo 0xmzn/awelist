@@ -275,3 +275,19 @@ Each link gets a `RepoMetadata` object with these fields:
   }
 ]
 ```
+
+-----
+
+## Contributing & releases
+
+Changes go through pull requests and are **squash-merged**, so each PR becomes a single commit on `master`.
+
+PR titles must follow [Conventional Commits](https://www.conventionalcommits.org/) (a CI check enforces this), because the PR title becomes the commit message, and commit messages become the changelog:
+
+```
+feat: add export command           → Features
+fix(enrich): handle duplicate urls → Bug Fixes
+feat!: rename config file          → ⚠ BREAKING CHANGES
+```
+
+Releases are automated with [release-please](https://github.com/googleapis/release-please). It keeps a release PR open that updates [CHANGELOG.md](CHANGELOG.md) and bumps the version; merging that PR tags the release and publishes it on GitHub.
