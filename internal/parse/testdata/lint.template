@@ -1,0 +1,37 @@
+# Awesome Go [![Awesome](https://awesome.re/badge.svg)](https://awesome.re)
+
+> A curated list of awesome Go frameworks, libraries and software.
+
+## Contents
+
+{{ range . }}- [{{ .Title }}](#{{ .Slug }})
+{{ range .Subcategories }}  - [{{ .Title }}](#{{ .Slug }})
+{{ end }}{{ end }}
+{{- range . }}
+## {{ .Title }}
+{{ if .Description }}
+{{ .Description }}
+{{ end }}
+{{- range .Links }}
+- [{{ .Title }}]({{ .URL }}) - {{ .Description }}
+{{- end }}
+{{- range .Subcategories }}
+
+### {{ .Title }}
+{{ if .Description }}
+{{ .Description }}
+{{ end }}
+{{- range .Links }}
+- [{{ .Title }}]({{ .URL }}) - {{ .Description }}
+{{- end }}
+{{- end }}
+
+**[⬆ back to top](#contents)**
+{{ end }}
+## Contributing
+
+Contributions welcome! Read the [contribution guidelines](contributing.md) first.
+
+## License
+
+[![CC0](https://licensebuttons.net/p/zero/1.0/88x31.png)](https://creativecommons.org/publicdomain/zero/1.0)

@@ -1,0 +1,21 @@
+# Awesome Go
+
+A list. See also [awesome](https://github.com/sindresorhus/awesome).
+
+## Libraries
+{{ range . }}
+### {{ .Title }}
+{{ if .Description }}
+_{{ .Description }}_
+{{ end }}
+{{ range .Links }}* [{{ .Title }}]({{ .URL }}) ![badge](https://img.shields.io/badge/go-1-blue) — {{ .Description }}
+{{ end }}
+{{- range .Subcategories }}
+#### {{ .Title }}
+{{ if .Description }}
+_{{ .Description }}_
+{{ end }}
+{{ range .Links }}* [{{ .Title }}]({{ .URL }}) ![badge](https://img.shields.io/badge/go-1-blue) — {{ .Description }}
+{{ end }}
+{{- end }}
+{{- end }}
