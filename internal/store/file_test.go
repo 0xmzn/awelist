@@ -56,3 +56,19 @@ func TestLockFile(t *testing.T) {
 		}
 	})
 }
+
+func TestListFileExists(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "awelist.yaml")
+	fs := New(path, "")
+
+	if ok, err := fs.ListFileExists(); ok || err != nil {
+		t.Fatalf("before write: %v, %v", ok, err)
+	}
+	if err := os.WriteFile(path, []byte("[]\n"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	if ok, err := fs.ListFileExists(); !ok || err != nil {
+		t.Fatalf("after write: %v, %v", ok, err)
+	}
+}
