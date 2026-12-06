@@ -1,0 +1,23 @@
+<h1 align="center">Awesome Go</h1>
+<p align="center"><img src="logo.png"></p>
+
+Table of Contents
+=================
+{{ range . }}* [{{ .Title }}](#{{ .Slug }})
+{{ end }}
+{{- range . }}
+## 🚀 {{ .Title }}
+{{ if .Description }}
+{{ .Description }}
+{{ end }}
+{{ range .Links }}+ **[{{ .Title }}]({{ .URL }})**: {{ .Description }}
+{{ end }}
+{{- range .Subcategories }}
+### {{ .Title }}
+{{ if .Description }}
+{{ .Description }}
+{{ end }}
+{{ range .Links }}+ **[{{ .Title }}]({{ .URL }})**: {{ .Description }}
+{{ end }}
+{{- end }}
+{{- end }}
