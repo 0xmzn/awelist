@@ -2,8 +2,11 @@ package enricher
 
 import (
 	"errors"
+	"fmt"
 	"net/http"
+	"strings"
 	"testing"
+	"time"
 
 	"github.com/h2non/gock"
 	"github.com/shurcooL/githubv4"
@@ -14,7 +17,28 @@ func newTestGithubProvider(batchSize int) *GithubProvider {
 		token:     "test-token",
 		gqlClient: githubv4.NewClient(&http.Client{Transport: &gock.Transport{}}),
 		batchSize: batchSize,
+		sleep:     func(time.Duration) {},
 	}
+}
+
+func githubURLs(n int) []string {
+	urls := make([]string, n)
+	for i := range urls {
+		urls[i] = fmt.Sprintf("https://github.com/user/repo-%d", i)
+	}
+	return urls
+}
+
+func mockRepos(n, stars int) {
+	data := map[string]any{"rateLimit": map[string]any{"limit": 5000, "remaining": 4000, "resetAt": "2024-01-01T00:00:00Z"}}
+	for i := range n {
+		data[fmt.Sprintf("r%d", i)] = map[string]any{"stargazerCount": stars, "isArchived": false, "defaultBranchRef": map[string]any{"target": map[string]any{"committedDate": "2024-02-25T12:00:00Z"}}}
+	}
+	gock.New("https://api.github.com").Post("/graphql").Reply(200).JSON(map[string]any{"data": data})
+}
+
+func mockStatus(status int) {
+	gock.New("https://api.github.com").Post("/graphql").Reply(status).BodyString("<html>Bad Gateway</html>")
 }
 
 func TestGithubProvider_Enrich(t *testing.T) {
@@ -231,6 +255,111 @@ func TestGithubProvider_Enrich(t *testing.T) {
 		}
 		if _, ok := results.SkippedUrls[urls[0]]; !ok {
 			t.Errorf("expected %s to be skipped, got skipped=%v", urls[0], results.SkippedUrls)
+		}
+	})
+	t.Run("Retries a failed batch in halves", func(t *testing.T) {
+		defer gock.Off()
+		mockStatus(502)
+		mockRepos(10, 7)
+		mockRepos(10, 8)
+
+		urls := githubURLs(20)
+		results, err := newTestGithubProvider(100).Enrich(urls)
+		if err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		if len(results.EnrichedUrls) != 20 || len(results.SkippedUrls) != 0 {
+			t.Fatalf("enriched %d, skipped %v", len(results.EnrichedUrls), results.SkippedUrls)
+		}
+		if results.EnrichedUrls[urls[0]].Stars != 7 || results.EnrichedUrls[urls[19]].Stars != 8 {
+			t.Errorf("halves mapped to the wrong repos: %d, %d", results.EnrichedUrls[urls[0]].Stars, results.EnrichedUrls[urls[19]].Stars)
+		}
+		if !gock.IsDone() {
+			t.Error("expected all mocked requests to be used")
+		}
+	})
+
+	t.Run("Skips a batch that keeps failing and continues with the next", func(t *testing.T) {
+		defer gock.Off()
+		mockStatus(502)
+		mockRepos(5, 3)
+
+		urls := githubURLs(10)
+		results, err := newTestGithubProvider(5).Enrich(urls)
+		if err == nil || !strings.Contains(err.Error(), "skipped after failed requests") {
+			t.Fatalf("expected a non-fatal error, got %v", err)
+		}
+		var rateErr *ErrProviderRateLimit
+		var authErr *ErrProviderAuth
+		if errors.As(err, &rateErr) || errors.As(err, &authErr) {
+			t.Fatalf("expected a transient error, got %T", err)
+		}
+		for _, u := range urls[:5] {
+			if _, ok := results.SkippedUrls[u]; !ok {
+				t.Errorf("%s should be skipped", u)
+			}
+		}
+		for _, u := range urls[5:] {
+			if results.EnrichedUrls[u] == nil {
+				t.Errorf("%s should be enriched", u)
+			}
+		}
+		if results.Metrics.Successful != 5 || results.Metrics.Failed != 5 {
+			t.Errorf("unexpected metrics: %+v", results.Metrics)
+		}
+	})
+
+	t.Run("Keeps the half that succeeded", func(t *testing.T) {
+		defer gock.Off()
+		mockStatus(502)
+		mockRepos(10, 1)
+		mockStatus(504)
+
+		urls := githubURLs(20)
+		results, _ := newTestGithubProvider(100).Enrich(urls)
+		if len(results.EnrichedUrls) != 10 || len(results.SkippedUrls) != 10 {
+			t.Fatalf("enriched %d, skipped %d", len(results.EnrichedUrls), len(results.SkippedUrls))
+		}
+		for _, u := range urls[:10] {
+			if _, ok := results.SkippedUrls[u]; ok {
+				t.Errorf("%s was enriched but is also marked skipped", u)
+			}
+		}
+	})
+
+	t.Run("Stops after several failed batches in a row", func(t *testing.T) {
+		defer gock.Off()
+		for range maxGithubFailedBatches {
+			mockStatus(502)
+		}
+
+		urls := githubURLs(10 * (maxGithubFailedBatches + 2))
+		results, err := newTestGithubProvider(10).Enrich(urls)
+		if err == nil || !strings.Contains(err.Error(), "in a row") {
+			t.Fatalf("expected the run to stop, got %v", err)
+		}
+		if len(results.SkippedUrls) != len(urls) {
+			t.Errorf("skipped %d of %d", len(results.SkippedUrls), len(urls))
+		}
+		if !gock.IsDone() || gock.HasUnmatchedRequest() {
+			t.Error("expected exactly one request per failed batch and none after stopping")
+		}
+	})
+
+	t.Run("Stops on authentication errors during a retry", func(t *testing.T) {
+		defer gock.Off()
+		mockStatus(502)
+		mockRepos(10, 1)
+		gock.New("https://api.github.com").Post("/graphql").Reply(401).JSON(map[string]string{"message": "Bad credentials"})
+
+		urls := githubURLs(40)
+		results, err := newTestGithubProvider(20).Enrich(urls)
+		var authErr *ErrProviderAuth
+		if !errors.As(err, &authErr) {
+			t.Fatalf("expected *ErrProviderAuth, got %T: %v", err, err)
+		}
+		if len(results.EnrichedUrls) != 10 || len(results.SkippedUrls) != 30 {
+			t.Errorf("enriched %d, skipped %d", len(results.EnrichedUrls), len(results.SkippedUrls))
 		}
 	})
 }

@@ -2,6 +2,7 @@ package enricher
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"reflect"
@@ -14,7 +15,12 @@ import (
 	"golang.org/x/oauth2"
 )
 
-const defaultGithubBatchSize = 100
+const (
+	defaultGithubBatchSize  = 100
+	defaultGithubRetryDelay = 2 * time.Second
+	minGithubRetryBatchSize = 10
+	maxGithubFailedBatches  = 3
+)
 
 type repoNode struct {
 	StargazerCount   githubv4.Int
@@ -43,9 +49,11 @@ type repoTarget struct {
 }
 
 type GithubProvider struct {
-	token     string
-	gqlClient *githubv4.Client
-	batchSize int
+	token      string
+	gqlClient  *githubv4.Client
+	batchSize  int
+	retryDelay time.Duration
+	sleep      func(time.Duration)
 }
 
 func NewGithubProvider(token string) *GithubProvider {
@@ -53,9 +61,11 @@ func NewGithubProvider(token string) *GithubProvider {
 	httpClient := oauth2.NewClient(context.Background(), src)
 
 	return &GithubProvider{
-		token:     token,
-		gqlClient: githubv4.NewClient(httpClient),
-		batchSize: defaultGithubBatchSize,
+		token:      token,
+		gqlClient:  githubv4.NewClient(httpClient),
+		batchSize:  defaultGithubBatchSize,
+		retryDelay: defaultGithubRetryDelay,
+		sleep:      time.Sleep,
 	}
 }
 
@@ -98,13 +108,28 @@ func (p *GithubProvider) Enrich(urls []string) (*ProviderAttemptResult, error) {
 	batches := chunkTargets(targets, p.batchSize)
 
 	var lastRL rateLimitInfo
-	var stopErr error
+	var stopErr, lastErr error
+	failedBatches := 0
 
 	for i, batch := range batches {
-		rl, err := p.enrichBatch(batch, lastRL, results, notFound)
+		rl, failed, err := p.enrichWithRetry(batch, lastRL, results, notFound, skipped)
 		if err != nil {
 			stopErr = err
-			markSkipped(batches[i:], skipped, err.Error())
+			markSkipped(batches[i:], results, notFound, skipped, err.Error())
+			break
+		}
+		if failed != nil {
+			lastErr = failed
+		}
+
+		if failed != nil && !anyDone(batch, results, notFound) {
+			failedBatches++
+		} else {
+			failedBatches = 0
+		}
+		if failedBatches >= maxGithubFailedBatches {
+			stopErr = fmt.Errorf("stopped after %d failed batches in a row: %w", failedBatches, lastErr)
+			markSkipped(batches[i+1:], results, notFound, skipped, stopErr.Error())
 			break
 		}
 
@@ -112,16 +137,20 @@ func (p *GithubProvider) Enrich(urls []string) (*ProviderAttemptResult, error) {
 			lastRL = rl
 		}
 
-		if rl.Remaining <= 0 {
+		if rl != (rateLimitInfo{}) && rl.Remaining <= 0 {
 			stopErr = &ErrProviderRateLimit{
 				ID:        p.Name(),
 				Limit:     int(rl.Limit),
 				Remaining: int(rl.Remaining),
 				ResetAt:   rl.ResetAt.Time,
 			}
-			markSkipped(batches[i+1:], skipped, stopErr.Error())
+			markSkipped(batches[i+1:], results, notFound, skipped, stopErr.Error())
 			break
 		}
+	}
+
+	if stopErr == nil && lastErr != nil {
+		stopErr = fmt.Errorf("some repositories were skipped after failed requests: %w", lastErr)
 	}
 
 	return &ProviderAttemptResult{
@@ -135,6 +164,51 @@ func (p *GithubProvider) Enrich(urls []string) (*ProviderAttemptResult, error) {
 		NotFoundUrls: notFound,
 		SkippedUrls:  skipped,
 	}, stopErr
+}
+
+func (p *GithubProvider) enrichWithRetry(batch []repoTarget, lastRL rateLimitInfo, results map[string]*types.GitRepoMetadata, notFound map[string]bool, skipped map[string]string) (rateLimitInfo, error, error) {
+	rl, err := p.enrichBatch(batch, lastRL, results, notFound)
+	if err == nil {
+		return rl, nil, nil
+	}
+
+	var authErr *ErrProviderAuth
+	var rateErr *ErrProviderRateLimit
+	if errors.As(err, &authErr) || errors.As(err, &rateErr) {
+		return rateLimitInfo{}, nil, err
+	}
+
+	if len(batch) <= minGithubRetryBatchSize {
+		markSkipped([][]repoTarget{batch}, results, notFound, skipped, err.Error())
+		return rateLimitInfo{}, err, nil
+	}
+
+	fmt.Fprintf(os.Stderr, "warning: %s request for %d repositories failed, retrying in smaller batches: %v\n", p.Name(), len(batch), err)
+	half := len(batch) / 2
+	var failed error
+	for _, part := range [][]repoTarget{batch[:half], batch[half:]} {
+		p.sleep(p.retryDelay)
+		partRL, partFailed, fatal := p.enrichWithRetry(part, lastRL, results, notFound, skipped)
+		if fatal != nil {
+			return rateLimitInfo{}, nil, fatal
+		}
+		if partFailed != nil {
+			failed = partFailed
+		}
+		if partRL != (rateLimitInfo{}) {
+			rl, lastRL = partRL, partRL
+		}
+	}
+	return rl, failed, nil
+}
+
+func anyDone(batch []repoTarget, results map[string]*types.GitRepoMetadata, notFound map[string]bool) bool {
+	for _, t := range batch {
+		if results[t.url] != nil || notFound[t.url] {
+			return true
+		}
+	}
+	return false
 }
 
 func (p *GithubProvider) enrichBatch(batch []repoTarget, lastRL rateLimitInfo, results map[string]*types.GitRepoMetadata, notFound map[string]bool) (rateLimitInfo, error) {
@@ -214,9 +288,12 @@ func chunkTargets(targets []repoTarget, size int) [][]repoTarget {
 	return batches
 }
 
-func markSkipped(batches [][]repoTarget, skipped map[string]string, reason string) {
+func markSkipped(batches [][]repoTarget, results map[string]*types.GitRepoMetadata, notFound map[string]bool, skipped map[string]string, reason string) {
 	for _, batch := range batches {
 		for _, t := range batch {
+			if results[t.url] != nil || notFound[t.url] {
+				continue
+			}
 			if _, ok := skipped[t.url]; !ok {
 				skipped[t.url] = reason
 			}
