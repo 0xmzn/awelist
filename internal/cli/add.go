@@ -3,6 +3,7 @@ package cli
 import (
 	"fmt"
 
+	"github.com/0xmzn/awelist/internal/awelist"
 	"github.com/0xmzn/awelist/internal/types"
 )
 
@@ -25,7 +26,6 @@ type AddCategoryCmd struct {
 }
 
 func (cmd *AddLinkCmd) Run(deps *Dependencies) error {
-	mngr := deps.ListManager
 	store := deps.Store
 
 	list, err := store.LoadListFile()
@@ -39,7 +39,7 @@ func (cmd *AddLinkCmd) Run(deps *Dependencies) error {
 		URL:         cmd.URL,
 	}
 
-	if err = mngr.AddLink(list, &newLink, cmd.Path); err != nil {
+	if err = awelist.AddLink(&list, cmd.Path, newLink); err != nil {
 		return err
 	}
 
@@ -53,7 +53,6 @@ func (cmd *AddLinkCmd) Run(deps *Dependencies) error {
 
 func (cmd *AddCategoryCmd) Run(deps *Dependencies) error {
 	store := deps.Store
-	mngr := deps.ListManager
 
 	list, err := store.LoadListFile()
 	if err != nil {
@@ -65,7 +64,7 @@ func (cmd *AddCategoryCmd) Run(deps *Dependencies) error {
 		Description: cmd.Description,
 	}
 
-	if err = mngr.AddCategory(&list, &newCat, cmd.Path); err != nil {
+	if err = awelist.AddCategory(&list, cmd.Path, newCat); err != nil {
 		return err
 	}
 

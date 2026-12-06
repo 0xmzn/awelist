@@ -6,7 +6,6 @@ import (
 
 	"github.com/0xmzn/awelist/internal/cli"
 	"github.com/0xmzn/awelist/internal/enricher"
-	"github.com/0xmzn/awelist/internal/list"
 	"github.com/0xmzn/awelist/internal/store"
 )
 
@@ -17,7 +16,6 @@ func main() {
 	glToken := os.Getenv("GITLAB_TOKEN")
 
 	store := store.New(app.ListFile, app.LockFile)
-	mngr := list.NewManager()
 
 	glProvider, err := enricher.NewGitlabProvider(glToken)
 	if err != nil {
@@ -28,9 +26,8 @@ func main() {
 	orch := enricher.NewOrchestrator(enricher.NewReconciler(), enricher.NewGithubProvider(ghToken), glProvider)
 
 	deps := &cli.Dependencies{
-		Store:       store,
-		ListManager: mngr,
-		Enricher:    orch,
+		Store:    store,
+		Enricher: orch,
 	}
 
 	err = ctx.Run(deps)
