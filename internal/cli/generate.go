@@ -7,7 +7,7 @@ import (
 	"io"
 	"os"
 
-	"github.com/0xmzn/awelist/internal/generator"
+	"github.com/0xmzn/awelist/internal/awelist"
 	"github.com/0xmzn/awelist/internal/store"
 )
 
@@ -33,10 +33,14 @@ func (cmd *GenerateCmd) Run(deps *Dependencies) error {
 		return fmt.Errorf("failed to load lock file: %w", err)
 	}
 
-	generator.Prepare(list, lock)
+	source, err := os.ReadFile(cmd.TemplateFile)
+	if err != nil {
+		return fmt.Errorf("could not read template file: %w", err)
+	}
 
 	var buf bytes.Buffer
-	if err := generator.GenerateOutput(&buf, cmd.TemplateFile, cmd.HTML, list); err != nil {
+	opts := awelist.RenderOptions{HTML: cmd.HTML, TemplateName: cmd.TemplateFile}
+	if err := awelist.Render(&buf, string(source), list, lock, opts); err != nil {
 		return err
 	}
 

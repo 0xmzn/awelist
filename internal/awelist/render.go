@@ -1,27 +1,34 @@
-package generator
+package awelist
 
 import (
 	"fmt"
 	html "html/template"
 	"io"
-	"os"
 	text "text/template"
 
 	"github.com/0xmzn/awelist/internal/types"
 )
 
-func GenerateOutput(w io.Writer, filename string, isHTML bool, data types.List) error {
-	tmplContent, err := os.ReadFile(filename)
-	if err != nil {
-		return fmt.Errorf("could not read template file: %w", err)
-	}
+type RenderOptions struct {
+	HTML         bool
+	TemplateName string
+}
 
-	tmpl, err := newTemplate(isHTML, filename, string(tmplContent))
+func Render(w io.Writer, source string, list types.List, lock *types.Lock, opts RenderOptions) error {
+	name := opts.TemplateName
+	if name == "" {
+		name = "awelist"
+	}
+	tmpl, err := newTemplate(opts.HTML, name, source)
 	if err != nil {
 		return err
 	}
 
-	if err := tmpl.Execute(w, data); err != nil {
+	var repos map[string]*types.RepoStats
+	if lock != nil {
+		repos = lock.Repos
+	}
+	if err := tmpl.Execute(w, renderList(list, repos)); err != nil {
 		return fmt.Errorf("template execution failed: %w", err)
 	}
 

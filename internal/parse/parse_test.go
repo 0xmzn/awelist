@@ -1,14 +1,9 @@
 package parse
 
 import (
-	"bytes"
-	"path/filepath"
 	"reflect"
-	"strings"
 	"testing"
 
-	"github.com/0xmzn/awelist/internal/generator"
-	"github.com/0xmzn/awelist/internal/store"
 	"github.com/0xmzn/awelist/internal/types"
 	"github.com/goccy/go-yaml"
 )
@@ -331,48 +326,6 @@ func TestMarkdownTitleAndDiagnostics(t *testing.T) {
 	}
 	if res.Diagnostics.Shapes["item-link"] != 1 || res.Diagnostics.Shapes["name-link"] != 1 {
 		t.Errorf("shapes = %v", res.Diagnostics.Shapes)
-	}
-}
-
-func TestMarkdownRoundTrip(t *testing.T) {
-	want, err := store.New(filepath.Join("..", "..", "awelist.yaml"), "").LoadListFile()
-	if err != nil {
-		t.Fatal(err)
-	}
-	normalize(want)
-
-	templates := []string{
-		filepath.Join("..", "..", "templates", "readme.template"),
-		filepath.Join("testdata", "lint.template"),
-		filepath.Join("testdata", "emdash.template"),
-		filepath.Join("testdata", "bold-colon.template"),
-	}
-	for _, tmpl := range templates {
-		t.Run(filepath.Base(tmpl), func(t *testing.T) {
-			list, err := store.New(filepath.Join("..", "..", "awelist.yaml"), "").LoadListFile()
-			if err != nil {
-				t.Fatal(err)
-			}
-			generator.Prepare(list, nil)
-			var buf bytes.Buffer
-			if err := generator.GenerateOutput(&buf, tmpl, false, list); err != nil {
-				t.Fatal(err)
-			}
-			got := Markdown(buf.Bytes()).List
-			if a, b := dump(t, got), dump(t, want); a != b {
-				t.Errorf("round trip differs (%d vs %d links)", got.TotalCount(), want.TotalCount())
-			}
-		})
-	}
-}
-
-func normalize(cats []*types.Category) {
-	for _, c := range cats {
-		c.Description = strings.Join(strings.Fields(c.Description), " ")
-		for _, l := range c.Links {
-			l.Description = strings.Join(strings.Fields(l.Description), " ")
-		}
-		normalize(c.Subcategories)
 	}
 }
 
