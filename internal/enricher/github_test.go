@@ -1,6 +1,7 @@
 package enricher
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"net/http"
@@ -17,7 +18,6 @@ func newTestGithubProvider(batchSize int) *GithubProvider {
 		token:     "test-token",
 		gqlClient: githubv4.NewClient(&http.Client{Transport: &gock.Transport{}}),
 		batchSize: batchSize,
-		sleep:     func(time.Duration) {},
 	}
 }
 
@@ -39,6 +39,34 @@ func mockRepos(n, stars int) {
 
 func mockStatus(status int) {
 	gock.New("https://api.github.com").Post("/graphql").Reply(status).BodyString("<html>Bad Gateway</html>")
+}
+
+func TestGithubProviderCancelsRetry(t *testing.T) {
+	defer gock.Off()
+	mockStatus(http.StatusBadGateway)
+	provider := newTestGithubProvider(100)
+	provider.retryDelay = 5 * time.Second
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+
+	start := time.Now()
+	result, err := provider.Enrich(ctx, githubURLs(20), func(event Event) {
+		if event.Kind == EventRetrying {
+			if event.Provider != "GitHub" || event.Count != 20 || event.Err == nil {
+				t.Errorf("unexpected retry event: %+v", event)
+			}
+			cancel()
+		}
+	})
+	if result != nil || !errors.Is(err, context.Canceled) {
+		t.Fatalf("Enrich() = %+v, %v; want no result and context.Canceled", result, err)
+	}
+	if time.Since(start) >= provider.retryDelay {
+		t.Error("cancellation did not interrupt the retry delay")
+	}
+	if !gock.IsDone() || gock.HasUnmatchedRequest() {
+		t.Error("expected the initial request only")
+	}
 }
 
 func TestGithubProvider_Enrich(t *testing.T) {
@@ -63,7 +91,7 @@ func TestGithubProvider_Enrich(t *testing.T) {
 			"https://github.com/user/repo-b",
 		}
 
-		results, err := provider.Enrich(urls)
+		results, err := provider.Enrich(t.Context(), urls, nil)
 		if err != nil {
 			t.Fatalf("Enrich returned unexpected error: %v", err)
 		}
@@ -116,7 +144,7 @@ func TestGithubProvider_Enrich(t *testing.T) {
 			"https://github.com/user/repo-b",
 		}
 
-		results, err := provider.Enrich(urls)
+		results, err := provider.Enrich(t.Context(), urls, nil)
 		if err != nil {
 			t.Fatalf("Enrich returned unexpected error: %v", err)
 		}
@@ -156,7 +184,7 @@ func TestGithubProvider_Enrich(t *testing.T) {
 			"https://github.com/user/repo-b",
 		}
 
-		results, err := provider.Enrich(urls)
+		results, err := provider.Enrich(t.Context(), urls, nil)
 		if err != nil {
 			t.Fatalf("Enrich returned unexpected error: %v", err)
 		}
@@ -192,7 +220,7 @@ func TestGithubProvider_Enrich(t *testing.T) {
 			"https://github.com/user/repo-b",
 		}
 
-		results, err := provider.Enrich(urls)
+		results, err := provider.Enrich(t.Context(), urls, nil)
 
 		var rateLimitErr *ErrProviderRateLimit
 		if !errors.As(err, &rateLimitErr) {
@@ -224,7 +252,7 @@ func TestGithubProvider_Enrich(t *testing.T) {
 
 		urls := []string{"https://github.com/user/repo-a"}
 
-		results, err := provider.Enrich(urls)
+		results, err := provider.Enrich(t.Context(), urls, nil)
 
 		var rateLimitErr *ErrProviderRateLimit
 		if !errors.As(err, &rateLimitErr) {
@@ -247,7 +275,7 @@ func TestGithubProvider_Enrich(t *testing.T) {
 
 		urls := []string{"https://github.com/user/repo-a"}
 
-		results, err := provider.Enrich(urls)
+		results, err := provider.Enrich(t.Context(), urls, nil)
 
 		var authErr *ErrProviderAuth
 		if !errors.As(err, &authErr) {
@@ -264,7 +292,7 @@ func TestGithubProvider_Enrich(t *testing.T) {
 		mockRepos(10, 8)
 
 		urls := githubURLs(20)
-		results, err := newTestGithubProvider(100).Enrich(urls)
+		results, err := newTestGithubProvider(100).Enrich(t.Context(), urls, nil)
 		if err != nil {
 			t.Fatalf("unexpected error: %v", err)
 		}
@@ -285,7 +313,7 @@ func TestGithubProvider_Enrich(t *testing.T) {
 		mockRepos(5, 3)
 
 		urls := githubURLs(10)
-		results, err := newTestGithubProvider(5).Enrich(urls)
+		results, err := newTestGithubProvider(5).Enrich(t.Context(), urls, nil)
 		if err == nil || !strings.Contains(err.Error(), "skipped after failed requests") {
 			t.Fatalf("expected a non-fatal error, got %v", err)
 		}
@@ -316,7 +344,7 @@ func TestGithubProvider_Enrich(t *testing.T) {
 		mockStatus(504)
 
 		urls := githubURLs(20)
-		results, _ := newTestGithubProvider(100).Enrich(urls)
+		results, _ := newTestGithubProvider(100).Enrich(t.Context(), urls, nil)
 		if len(results.EnrichedUrls) != 10 || len(results.SkippedUrls) != 10 {
 			t.Fatalf("enriched %d, skipped %d", len(results.EnrichedUrls), len(results.SkippedUrls))
 		}
@@ -334,7 +362,7 @@ func TestGithubProvider_Enrich(t *testing.T) {
 		}
 
 		urls := githubURLs(10 * (maxGithubFailedBatches + 2))
-		results, err := newTestGithubProvider(10).Enrich(urls)
+		results, err := newTestGithubProvider(10).Enrich(t.Context(), urls, nil)
 		if err == nil || !strings.Contains(err.Error(), "in a row") {
 			t.Fatalf("expected the run to stop, got %v", err)
 		}
@@ -353,7 +381,7 @@ func TestGithubProvider_Enrich(t *testing.T) {
 		gock.New("https://api.github.com").Post("/graphql").Reply(401).JSON(map[string]string{"message": "Bad credentials"})
 
 		urls := githubURLs(40)
-		results, err := newTestGithubProvider(20).Enrich(urls)
+		results, err := newTestGithubProvider(20).Enrich(t.Context(), urls, nil)
 		var authErr *ErrProviderAuth
 		if !errors.As(err, &authErr) {
 			t.Fatalf("expected *ErrProviderAuth, got %T: %v", err, err)

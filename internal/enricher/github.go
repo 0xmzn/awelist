@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"os"
 	"reflect"
 	"strings"
 	"time"
@@ -53,7 +52,6 @@ type GithubProvider struct {
 	gqlClient  *githubv4.Client
 	batchSize  int
 	retryDelay time.Duration
-	sleep      func(time.Duration)
 }
 
 func NewGithubProvider(token string) *GithubProvider {
@@ -65,7 +63,6 @@ func NewGithubProvider(token string) *GithubProvider {
 		gqlClient:  githubv4.NewClient(httpClient),
 		batchSize:  defaultGithubBatchSize,
 		retryDelay: defaultGithubRetryDelay,
-		sleep:      time.Sleep,
 	}
 }
 
@@ -78,13 +75,16 @@ func (p *GithubProvider) CanHandle(rawURL string) bool {
 	return ok && repo.Host == urlkey.GithubHost
 }
 
-func (p *GithubProvider) Enrich(urls []string) (*ProviderAttemptResult, error) {
+func (p *GithubProvider) Enrich(ctx context.Context, urls []string, onEvent func(Event)) (*ProviderAttemptResult, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
 	results := make(map[string]*types.GitRepoMetadata)
 	notFound := make(map[string]bool)
 	skipped := make(map[string]string)
 
 	if p.token == "" {
-		fmt.Fprintln(os.Stderr, "warning: GITHUB_TOKEN not set, skipping GitHub enrichment")
+		emit(onEvent, Event{Kind: EventMissingCredential, Provider: p.Name(), Credential: "GITHUB_TOKEN"})
 		for _, u := range urls {
 			skipped[u] = "GITHUB_TOKEN not set"
 		}
@@ -112,7 +112,10 @@ func (p *GithubProvider) Enrich(urls []string) (*ProviderAttemptResult, error) {
 	failedBatches := 0
 
 	for i, batch := range batches {
-		rl, failed, err := p.enrichWithRetry(batch, lastRL, results, notFound, skipped)
+		rl, failed, err := p.enrichWithRetry(ctx, batch, lastRL, results, notFound, skipped, onEvent)
+		if ctxErr := ctx.Err(); ctxErr != nil {
+			return nil, ctxErr
+		}
 		if err != nil {
 			stopErr = err
 			markSkipped(batches[i:], results, notFound, skipped, err.Error())
@@ -166,8 +169,14 @@ func (p *GithubProvider) Enrich(urls []string) (*ProviderAttemptResult, error) {
 	}, stopErr
 }
 
-func (p *GithubProvider) enrichWithRetry(batch []repoTarget, lastRL rateLimitInfo, results map[string]*types.GitRepoMetadata, notFound map[string]bool, skipped map[string]string) (rateLimitInfo, error, error) {
-	rl, err := p.enrichBatch(batch, lastRL, results, notFound)
+func (p *GithubProvider) enrichWithRetry(ctx context.Context, batch []repoTarget, lastRL rateLimitInfo, results map[string]*types.GitRepoMetadata, notFound map[string]bool, skipped map[string]string, onEvent func(Event)) (rateLimitInfo, error, error) {
+	if err := ctx.Err(); err != nil {
+		return rateLimitInfo{}, nil, err
+	}
+	rl, err := p.enrichBatch(ctx, batch, lastRL, results, notFound)
+	if ctxErr := ctx.Err(); ctxErr != nil {
+		return rateLimitInfo{}, nil, ctxErr
+	}
 	if err == nil {
 		return rl, nil, nil
 	}
@@ -183,12 +192,14 @@ func (p *GithubProvider) enrichWithRetry(batch []repoTarget, lastRL rateLimitInf
 		return rateLimitInfo{}, err, nil
 	}
 
-	fmt.Fprintf(os.Stderr, "warning: %s request for %d repositories failed, retrying in smaller batches: %v\n", p.Name(), len(batch), err)
+	emit(onEvent, Event{Kind: EventRetrying, Provider: p.Name(), Count: len(batch), Err: err})
 	half := len(batch) / 2
 	var failed error
 	for _, part := range [][]repoTarget{batch[:half], batch[half:]} {
-		p.sleep(p.retryDelay)
-		partRL, partFailed, fatal := p.enrichWithRetry(part, lastRL, results, notFound, skipped)
+		if err := waitForRetry(ctx, p.retryDelay); err != nil {
+			return rateLimitInfo{}, nil, err
+		}
+		partRL, partFailed, fatal := p.enrichWithRetry(ctx, part, lastRL, results, notFound, skipped, onEvent)
 		if fatal != nil {
 			return rateLimitInfo{}, nil, fatal
 		}
@@ -202,6 +213,16 @@ func (p *GithubProvider) enrichWithRetry(batch []repoTarget, lastRL rateLimitInf
 	return rl, failed, nil
 }
 
+func waitForRetry(ctx context.Context, delay time.Duration) error {
+	timer := time.NewTimer(delay)
+	defer timer.Stop()
+	select {
+	case <-timer.C:
+	case <-ctx.Done():
+	}
+	return ctx.Err()
+}
+
 func anyDone(batch []repoTarget, results map[string]*types.GitRepoMetadata, notFound map[string]bool) bool {
 	for _, t := range batch {
 		if results[t.url] != nil || notFound[t.url] {
@@ -211,7 +232,7 @@ func anyDone(batch []repoTarget, results map[string]*types.GitRepoMetadata, notF
 	return false
 }
 
-func (p *GithubProvider) enrichBatch(batch []repoTarget, lastRL rateLimitInfo, results map[string]*types.GitRepoMetadata, notFound map[string]bool) (rateLimitInfo, error) {
+func (p *GithubProvider) enrichBatch(ctx context.Context, batch []repoTarget, lastRL rateLimitInfo, results map[string]*types.GitRepoMetadata, notFound map[string]bool) (rateLimitInfo, error) {
 	queryPtr := reflect.New(buildQueryType(len(batch)))
 
 	variables := make(map[string]any, len(batch)*2)
@@ -220,7 +241,7 @@ func (p *GithubProvider) enrichBatch(batch []repoTarget, lastRL rateLimitInfo, r
 		variables[fmt.Sprintf("n%d", i)] = githubv4.String(t.name)
 	}
 
-	err := p.gqlClient.Query(context.Background(), queryPtr.Interface(), variables)
+	err := p.gqlClient.Query(ctx, queryPtr.Interface(), variables)
 	if err != nil {
 		msg := err.Error()
 		if strings.Contains(msg, "401") {
