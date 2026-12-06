@@ -28,7 +28,6 @@ func NewEnricher(githubToken, gitlabToken string) (*Enricher, error) {
 // EnrichOptions is used to set cache age and receive progress events.
 type EnrichOptions struct {
 	// TTL is the maximum age at which a cached result is reused without a check.
-	// A positive duration must be set to reuse recent results.
 	TTL time.Duration
 
 	// OnEvent can be set to receive progress and warnings during the check.
@@ -93,8 +92,8 @@ func (e *Enricher) Enrich(ctx context.Context, list List, previous *Lock, opts E
 // EnrichLinks is used to check a slice of repository URLs. URLs with the
 // same normalized key are checked once.
 //
-// Recent results are reused when a previous [Lock] and a positive TTL in
-// [EnrichOptions] are supplied. If previous is nil, no cache is used.
+// If a previous [Lock] is supplied, cached results are reused according to
+// the TTL in [EnrichOptions]. If previous is nil, no cache is used.
 //
 // Provider failures are recorded in the result with any successful checks.
 // If context cancellation or a deadline is detected, a context error and

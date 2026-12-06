@@ -98,10 +98,10 @@ set, the check failed. Otherwise, the repository status is read from
   credentials.
 - `StatusUnsupported`: The URL is not supported by any provider.
 
-Recent results can be reused if the previous result's `Lock` and a positive
-`EnrichOptions.TTL` are supplied. If a refresh fails, both cached stats and
-a failure can be returned. The `Failure` field must be checked before the
-stats are used as current data.
+If the previous result's `Lock` is supplied, cached results can be reused up
+to the age set by `EnrichOptions.TTL`. If a refresh fails, both cached stats
+and a failure can be returned. The `Failure` field must be checked before
+the stats are used as current data.
 
 More details are provided in the [Go API reference](https://pkg.go.dev/github.com/0xmzn/awelist).
 
