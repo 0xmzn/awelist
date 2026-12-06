@@ -8,7 +8,7 @@ import (
 	"os"
 
 	"github.com/0xmzn/awelist/internal/generator"
-	"github.com/0xmzn/awelist/internal/types"
+	"github.com/0xmzn/awelist/internal/store"
 )
 
 type GenerateCmd struct {
@@ -18,24 +18,22 @@ type GenerateCmd struct {
 }
 
 func (cmd *GenerateCmd) Run(deps *Dependencies) error {
-	store := deps.Store
-
-	var list types.List
-	var err error
-
-	lock, err := store.LoadLockFile()
+	list, err := deps.Store.LoadListFile()
 	if err != nil {
-		if !errors.Is(err, os.ErrNotExist) {
-			return fmt.Errorf("failed to load lock file: %w", err)
-		}
-		fmt.Fprintf(os.Stderr, "No lock file found, performing generation without enrichment\n")
-		list, err = store.LoadListFile()
-		if err != nil {
-			return fmt.Errorf("failed to load any data source: %w", err)
-		}
-	} else {
-		list = lock.List
+		return fmt.Errorf("failed to load list file: %w", err)
 	}
+
+	lock, err := deps.Store.LoadLockFile()
+	switch {
+	case errors.Is(err, os.ErrNotExist):
+		fmt.Fprintln(os.Stderr, "No lock file found, generating without repository stats")
+	case errors.Is(err, store.ErrLockVersion):
+		fmt.Fprintln(os.Stderr, "Lock file uses an older format, generating without repository stats. Run 'awelist enrich' to update it.")
+	case err != nil:
+		return fmt.Errorf("failed to load lock file: %w", err)
+	}
+
+	generator.Prepare(list, lock)
 
 	var buf bytes.Buffer
 	if err := generator.GenerateOutput(&buf, cmd.TemplateFile, cmd.HTML, list); err != nil {

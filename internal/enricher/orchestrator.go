@@ -7,7 +7,6 @@ import (
 	"time"
 
 	"github.com/0xmzn/awelist/internal/types"
-	"github.com/gosimple/slug"
 )
 
 type Orchestrator struct {
@@ -22,84 +21,95 @@ func NewOrchestrator(reconciler Reconciler, providers ...Provider) *Orchestrator
 	}
 }
 
-func (o *Orchestrator) EnrichList(yamlList types.List, jsonList types.List, ttl time.Duration) ([]types.ProviderMetrics, map[string]string, []string, error) {
-	o.setSlugs(yamlList)
+type Result struct {
+	Lock    *types.Lock
+	Metrics []types.ProviderMetrics
+	Failed  map[string]string
+}
 
-	allLinks := o.reconciler.Reconcile(yamlList, jsonList, ttl)
-	fmt.Printf("Attempting to enrich %d links\n", len(allLinks))
+func (o *Orchestrator) EnrichList(list types.List, prev *types.Lock, ttl time.Duration) (*Result, error) {
+	prevRepos := map[string]*types.RepoStats{}
+	if prev != nil {
+		prevRepos = prev.Repos
+	}
 
-	providerMap := make(map[Provider][]string)
-	linkMap := make(map[string][]*types.Link)
-	failedLinks := make(map[string]string)
-	var allMetrics []types.ProviderMetrics
-	var unhandled []string
+	repos, pending := o.reconciler.Reconcile(list.Keys(), prevRepos, ttl)
+	fmt.Printf("Attempting to enrich %d links\n", len(pending))
 
-	for _, link := range allLinks {
-		_, seen := linkMap[link.URL]
-		linkMap[link.URL] = append(linkMap[link.URL], link)
-		if seen {
-			continue
-		}
-
+	byProvider := make(map[Provider][]string)
+	for _, key := range pending {
 		handled := false
 		for _, p := range o.providers {
-			if p.CanHandle(link.URL) {
-				providerMap[p] = append(providerMap[p], link.URL)
+			if p.CanHandle(key) {
+				byProvider[p] = append(byProvider[p], key)
 				handled = true
 				break
 			}
 		}
 		if !handled {
-			unhandled = append(unhandled, link.URL)
+			repos[key] = &types.RepoStats{Status: types.StatusUnsupported}
 		}
 	}
 
-	for p, urls := range providerMap {
-		fmt.Printf("Attempting to enrich %d links via %s\n", len(urls), p.Name())
+	res := &Result{Failed: make(map[string]string)}
 
-		results, err := p.Enrich(urls)
-
-		if results != nil {
-			allMetrics = append(allMetrics, results.Metrics)
-
-			for skippedURL, reason := range results.SkippedUrls {
-				failedLinks[skippedURL] = reason
-			}
-
-			for url, meta := range results.EnrichedUrls {
-				for _, link := range linkMap[url] {
-					link.RepoMetadata = meta
-				}
-			}
+	for _, p := range o.providers {
+		keys := byProvider[p]
+		if len(keys) == 0 {
+			continue
 		}
+		fmt.Printf("Attempting to enrich %d links via %s\n", len(keys), p.Name())
+
+		results, err := p.Enrich(keys)
 
 		var ratelimitErr *ErrProviderRateLimit
 		if errors.As(err, &ratelimitErr) {
 			fmt.Fprintf(os.Stderr, "warning: %s rate limit reached: %v\n", p.Name(), err)
-			continue
-		}
-
-		if err != nil {
+		} else if err != nil {
 			fmt.Fprintf(os.Stderr, "warning: %s enrichment failed: %v\n", p.Name(), err)
-			continue
 		}
 
+		if results == nil {
+			results = &ProviderAttemptResult{}
+		}
+		res.Metrics = append(res.Metrics, results.Metrics)
+
+		now := time.Now()
+		for _, key := range keys {
+			if meta, ok := results.EnrichedUrls[key]; ok && meta != nil {
+				repos[key] = &types.RepoStats{
+					Status:     types.StatusOK,
+					Stars:      meta.Stars,
+					IsArchived: meta.IsArchived,
+					LastUpdate: meta.LastUpdate,
+					EnrichedAt: meta.EnrichedAt,
+				}
+				continue
+			}
+			if results.NotFoundUrls[key] {
+				repos[key] = &types.RepoStats{Status: types.StatusNotFound, EnrichedAt: now}
+				continue
+			}
+
+			reason, ok := results.SkippedUrls[key]
+			if !ok {
+				reason = "not attempted"
+				if err != nil {
+					reason = err.Error()
+				}
+			}
+			res.Failed[key] = reason
+			if old, ok := prevRepos[key]; ok && old.Status != types.StatusUnsupported {
+				repos[key] = old
+			}
+		}
 	}
 
 	fmt.Println("Enrichment complete.")
-	return allMetrics, failedLinks, unhandled, nil
-}
-
-func (o *Orchestrator) setSlugs(list types.List) {
-	var setSlugRecursive func(cat *types.Category)
-	setSlugRecursive = func(cat *types.Category) {
-		cat.Slug = slug.Make(cat.Title)
-		for _, sub := range cat.Subcategories {
-			setSlugRecursive(sub)
-		}
+	res.Lock = &types.Lock{
+		Version:   types.LockVersion,
+		UpdatedAt: time.Now(),
+		Repos:     repos,
 	}
-
-	for _, c := range list {
-		setSlugRecursive(c)
-	}
+	return res, nil
 }

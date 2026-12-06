@@ -1,9 +1,12 @@
 package enricher
 
 import (
+	"errors"
 	"fmt"
 	"time"
 )
+
+var ErrRepoNotFound = errors.New("repository not found")
 
 type ErrProviderRateLimit struct {
 	ID        string

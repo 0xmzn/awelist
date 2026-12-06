@@ -140,8 +140,8 @@ func TestGithubProvider_Enrich(t *testing.T) {
 		if results.Metrics.Successful != 1 || results.Metrics.Failed != 1 {
 			t.Errorf("unexpected metrics: %+v", results.Metrics)
 		}
-		if _, ok := results.SkippedUrls[urls[0]]; !ok {
-			t.Errorf("expected %s to be skipped, got skipped=%v", urls[0], results.SkippedUrls)
+		if !results.NotFoundUrls[urls[0]] {
+			t.Errorf("expected %s to be not found, got notFound=%v", urls[0], results.NotFoundUrls)
 		}
 		if results.EnrichedUrls[urls[1]] == nil || results.EnrichedUrls[urls[1]].Stars != 42 {
 			t.Errorf("unexpected result for %s: %+v", urls[1], results.EnrichedUrls[urls[1]])
