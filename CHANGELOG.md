@@ -1,5 +1,24 @@
 # Changelog
 
+## [0.3.0](https://github.com/0xmzn/awelist/compare/v0.2.0...v0.3.0) (2026-12-06)
+
+
+### Features
+
+* **cli:** add import command to create awelist.yaml from a readme ([#15](https://github.com/0xmzn/awelist/issues/15)) ([6d75951](https://github.com/0xmzn/awelist/commit/6d75951cb31f71f87b787a479383405807c37635))
+* expose awelist api for external go clients ([#22](https://github.com/0xmzn/awelist/issues/22)) ([bf55e6a](https://github.com/0xmzn/awelist/commit/bf55e6a15096a761381c1f41953c0a8341984f01))
+* **parse:** parse awesome list readmes into categories and links ([#13](https://github.com/0xmzn/awelist/issues/13)) ([9e8aa8b](https://github.com/0xmzn/awelist/commit/9e8aa8b77b15f0679e60a4f19e90e9f70230176d))
+
+
+### Bug Fixes
+
+* **enrich:** retry failed github batches in smaller pieces instead of aborting ([#16](https://github.com/0xmzn/awelist/issues/16)) ([31189aa](https://github.com/0xmzn/awelist/commit/31189aab53c343c39d4c41cf416180d892033b36))
+
+
+### Documentation
+
+* document the public awelist api ([#23](https://github.com/0xmzn/awelist/issues/23)) ([db7b3e9](https://github.com/0xmzn/awelist/commit/db7b3e974ca4cde91f48f04fa4e723613aac8733))
+
 ## [0.2.0](https://github.com/0xmzn/awelist/compare/v0.1.0...v0.2.0) (2026-12-06)
 
 
