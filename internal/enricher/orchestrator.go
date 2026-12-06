@@ -29,8 +29,6 @@ func (o *Orchestrator) EnrichList(yamlList types.List, jsonList types.List, ttl 
 	fmt.Printf("Attempting to enrich %d links\n", len(allLinks))
 
 	providerMap := make(map[Provider][]string)
-	// The same URL can appear in several categories, so a URL maps to every
-	// link that uses it. Each URL is routed (and fetched) only once.
 	linkMap := make(map[string][]*types.Link)
 	failedLinks := make(map[string]string)
 	var allMetrics []types.ProviderMetrics
