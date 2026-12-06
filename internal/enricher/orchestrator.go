@@ -29,13 +29,20 @@ func (o *Orchestrator) EnrichList(yamlList types.List, jsonList types.List, ttl 
 	fmt.Printf("Attempting to enrich %d links\n", len(allLinks))
 
 	providerMap := make(map[Provider][]string)
-	linkMap := make(map[string]*types.Link)
+	// The same URL can appear in several categories, so a URL maps to every
+	// link that uses it. Each URL is routed (and fetched) only once.
+	linkMap := make(map[string][]*types.Link)
 	failedLinks := make(map[string]string)
 	var allMetrics []types.ProviderMetrics
 	var unhandled []string
 
 	for _, link := range allLinks {
-		linkMap[link.URL] = link
+		_, seen := linkMap[link.URL]
+		linkMap[link.URL] = append(linkMap[link.URL], link)
+		if seen {
+			continue
+		}
+
 		handled := false
 		for _, p := range o.providers {
 			if p.CanHandle(link.URL) {
@@ -62,7 +69,7 @@ func (o *Orchestrator) EnrichList(yamlList types.List, jsonList types.List, ttl 
 			}
 
 			for url, meta := range results.EnrichedUrls {
-				if link, ok := linkMap[url]; ok {
+				for _, link := range linkMap[url] {
 					link.RepoMetadata = meta
 				}
 			}
