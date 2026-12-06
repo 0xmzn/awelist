@@ -22,6 +22,14 @@ func New(yamlPath, jsonPath string) *FileStore {
 	return &FileStore{yamlPath, jsonPath}
 }
 
+func (fs *FileStore) ListFileExists() (bool, error) {
+	_, err := os.Stat(fs.listFilePath)
+	if errors.Is(err, os.ErrNotExist) {
+		return false, nil
+	}
+	return err == nil, err
+}
+
 func (fs *FileStore) LoadListFile() (types.List, error) {
 	data, err := os.ReadFile(fs.listFilePath)
 	if err != nil {

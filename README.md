@@ -12,6 +12,7 @@ The initial proposal that led to this tool is [here](https://github.com/avelino/
   * Fetch metadata like GitHub stars, archived status, and last commit date for each project.
   * Use Go templates to generate whatever output you need.
   * Add new links or categories from the command line without editing YAML by hand.
+  * Import an existing awesome list README into `awelist.yaml`.
 
 -----
 
@@ -43,7 +44,7 @@ go build ./cmd/awelist
 
 ## Usage
 
-The tool has four main commands: `add`, `enrich`, `generate` and `report`.
+The tool has five main commands: `import`, `add`, `enrich`, `generate` and `report`.
 
 ```
 Usage: awelist <command> [flags]
@@ -63,10 +64,24 @@ Commands:
                   created.
   generate        Generate file from template. uses dry data if
                   awelist.lock does not exist.
+  import          Create awelist.yaml from an existing awesome list README.
   report          Show details from the last enrichment.
 
 Run "awelist <command> --help" for more information on a command.
 ```
+
+### Import an existing list
+
+The `import` command reads an awesome list README and writes its categories and links to `awelist.yaml`.
+
+```bash
+awelist import README.md
+curl -s https://raw.githubusercontent.com/avelino/awesome-go/main/README.md | awelist import -
+```
+
+It refuses to overwrite an existing `awelist.yaml` unless you pass `--force`. `--json` prints a summary (title, number of categories and links, entry styles found, skipped sections) to stdout.
+
+The parser understands the common awesome list layouts: list items starting with a link (`- [Name](url) - Description.`), headings that are links followed by a description paragraph, and items where a name or a short label comes before the link. Tables of contents, contributing, and license sections are skipped. Tables aren't supported yet.
 
 ### Add a new link or category
 
