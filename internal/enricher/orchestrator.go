@@ -22,7 +22,7 @@ func NewOrchestrator(reconciler Reconciler, providers ...Provider) *Orchestrator
 	}
 }
 
-func (o *Orchestrator) EnrichList(yamlList types.AwesomeList, jsonList types.AwesomeList, ttl time.Duration) ([]types.ProviderMetrics, map[string]string, []string, error) {
+func (o *Orchestrator) EnrichList(yamlList types.List, jsonList types.List, ttl time.Duration) ([]types.ProviderMetrics, map[string]string, []string, error) {
 	o.setSlugs(yamlList)
 
 	allLinks := o.reconciler.Reconcile(yamlList, jsonList, ttl)
@@ -85,7 +85,7 @@ func (o *Orchestrator) EnrichList(yamlList types.AwesomeList, jsonList types.Awe
 	return allMetrics, failedLinks, unhandled, nil
 }
 
-func (o *Orchestrator) setSlugs(list types.AwesomeList) {
+func (o *Orchestrator) setSlugs(list types.List) {
 	var setSlugRecursive func(cat *types.Category)
 	setSlugRecursive = func(cat *types.Category) {
 		cat.Slug = slug.Make(cat.Title)

@@ -13,7 +13,7 @@ func NewReconciler() Reconciler {
 	return Reconciler{}
 }
 
-func (r *Reconciler) Reconcile(yamlList types.AwesomeList, jsonList types.AwesomeList, ttl time.Duration) []*types.Link {
+func (r *Reconciler) Reconcile(yamlList types.List, jsonList types.List, ttl time.Duration) []*types.Link {
 	currentState := make(map[string]*types.Link)
 	if jsonList != nil {
 		for _, link := range jsonList.Flatten() {

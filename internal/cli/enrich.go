@@ -16,12 +16,12 @@ type EnrichCmd struct {
 func (c *EnrichCmd) Run(deps *Dependencies) error {
 	enricher := deps.Enricher
 
-	list, err := deps.Store.LoadAwesomeFile()
+	list, err := deps.Store.LoadListFile()
 	if err != nil {
 		return err
 	}
 
-	var jsonList types.AwesomeList
+	var jsonList types.List
 	lock, err := deps.Store.LoadLockFile()
 	if err != nil {
 		if errors.Is(err, os.ErrNotExist) {

@@ -16,7 +16,7 @@ func main() {
 	ghToken := os.Getenv("GITHUB_TOKEN")
 	glToken := os.Getenv("GITLAB_TOKEN")
 
-	store := store.New(app.AwesomeFile, app.AwesomeLock)
+	store := store.New(app.ListFile, app.LockFile)
 	mngr := list.NewManager()
 
 	glProvider, err := enricher.NewGitlabProvider(glToken)

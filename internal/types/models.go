@@ -25,11 +25,11 @@ type Category struct {
 	Subcategories []*Category `yaml:"subcategories,omitempty" json:"subcategories,omitempty"`
 }
 
-type AwesomeList []*Category
+type List []*Category
 
 type LockFile struct {
 	Metadata LockMetadata `json:"metadata"`
-	List     AwesomeList  `json:"list"`
+	List     List         `json:"list"`
 }
 
 type ProviderMetrics struct {

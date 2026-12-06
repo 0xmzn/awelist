@@ -28,7 +28,7 @@ func (cmd *AddLinkCmd) Run(deps *Dependencies) error {
 	mngr := deps.ListManager
 	store := deps.Store
 
-	list, err := store.LoadAwesomeFile()
+	list, err := store.LoadListFile()
 	if err != nil {
 		return err
 	}
@@ -43,7 +43,7 @@ func (cmd *AddLinkCmd) Run(deps *Dependencies) error {
 		return err
 	}
 
-	if err = store.WriteAwesomeFile(list); err != nil {
+	if err = store.WriteListFile(list); err != nil {
 		return err
 	}
 
@@ -55,7 +55,7 @@ func (cmd *AddCategoryCmd) Run(deps *Dependencies) error {
 	store := deps.Store
 	mngr := deps.ListManager
 
-	list, err := store.LoadAwesomeFile()
+	list, err := store.LoadListFile()
 	if err != nil {
 		return err
 	}
@@ -69,7 +69,7 @@ func (cmd *AddCategoryCmd) Run(deps *Dependencies) error {
 		return err
 	}
 
-	if err = store.WriteAwesomeFile(list); err != nil {
+	if err = store.WriteListFile(list); err != nil {
 		return err
 	}
 

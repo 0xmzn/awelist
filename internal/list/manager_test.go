@@ -8,8 +8,8 @@ import (
 	"github.com/0xmzn/awelist/internal/types"
 )
 
-func mockAwesomeList() types.AwesomeList {
-	return types.AwesomeList{
+func mockList() types.List {
+	return types.List{
 		{
 			Title: "Category A",
 			Links: []*types.Link{
@@ -143,7 +143,7 @@ func TestManager_AddLink(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			list := mockAwesomeList()
+			list := mockList()
 			mngr := NewManager()
 
 			err := mngr.AddLink(list, tt.newLink, tt.path)
@@ -218,7 +218,7 @@ func TestManager_AddCategory(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			list := mockAwesomeList()
+			list := mockList()
 			mngr := NewManager()
 
 			err := mngr.AddCategory(&list, tt.newCategory, tt.path)

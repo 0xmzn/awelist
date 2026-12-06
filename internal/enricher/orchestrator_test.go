@@ -19,7 +19,7 @@ func TestOrchestrator_EnrichList(t *testing.T) {
 		urlGH := "https://github.com/user/repo"
 		urlGL := "https://gitlab.com/user/repo"
 
-		yamlList := types.AwesomeList{
+		yamlList := types.List{
 			{Links: []*types.Link{newLink(urlGH), newLink(urlGL)}},
 		}
 
@@ -60,7 +60,7 @@ func TestOrchestrator_EnrichList(t *testing.T) {
 
 	t.Run("handles provider rate limit without stopping", func(t *testing.T) {
 		url := "https://github.com/limit/me"
-		yamlList := types.AwesomeList{{Links: []*types.Link{newLink(url)}}}
+		yamlList := types.List{{Links: []*types.Link{newLink(url)}}}
 
 		p := &mockProvider{
 			name:          "github",
@@ -81,7 +81,7 @@ func TestOrchestrator_EnrichList(t *testing.T) {
 	t.Run("preserves data received before a failure", func(t *testing.T) {
 		url1 := "https://ok.com"
 		url2 := "https://fail.com"
-		yamlList := types.AwesomeList{{Links: []*types.Link{newLink(url1), newLink(url2)}}}
+		yamlList := types.List{{Links: []*types.Link{newLink(url1), newLink(url2)}}}
 
 		p := &mockProvider{
 			name:          "mixed",
@@ -107,7 +107,7 @@ func TestOrchestrator_EnrichList(t *testing.T) {
 
 	t.Run("traverses deep category trees", func(t *testing.T) {
 		url := "https://deep.com"
-		yamlList := types.AwesomeList{
+		yamlList := types.List{
 			{
 				Title: "Root",
 				Subcategories: []*types.Category{
@@ -136,7 +136,7 @@ func TestOrchestrator_EnrichList(t *testing.T) {
 	})
 
 	t.Run("ignores urls with no matching provider", func(t *testing.T) {
-		yamlList := types.AwesomeList{{Links: []*types.Link{newLink("https://unsupported.com")}}}
+		yamlList := types.List{{Links: []*types.Link{newLink("https://unsupported.com")}}}
 
 		p := &mockProvider{
 			name:          "github-only",

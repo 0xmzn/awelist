@@ -1,6 +1,6 @@
 package types
 
-func (l AwesomeList) TotalCount() int {
+func (l List) TotalCount() int {
 	count := 0
 	for _, c := range l {
 		count += c.countRecursive()
@@ -8,7 +8,7 @@ func (l AwesomeList) TotalCount() int {
 	return count
 }
 
-func (l AwesomeList) Flatten() []*Link {
+func (l List) Flatten() []*Link {
 	var links []*Link
 	for _, c := range l {
 		links = append(links, c.collectRecursive()...)

@@ -8,7 +8,7 @@ The initial proposal that led to this tool is [here](https://github.com/avelino/
 
 ## Features
 
-  * Define your list content in a structured YAML file (`awesome.yaml`).
+  * Define your list content in a structured YAML file (`awelist.yaml`).
   * Fetch metadata like GitHub stars, archived status, and last commit date for each project.
   * Use Go templates to generate whatever output you need.
   * Add new links or categories from the command line without editing YAML by hand.
@@ -52,17 +52,17 @@ A CLI tool for managing awesome lists
 
 Flags:
   -h, --help                   Show context-sensitive help.
-      --file="awesome.yaml"    Path to awesome.yaml.
-      --lock="awesome-lock.json"
-                               Path to awesome-lock.json.
+      --file="awelist.yaml"    Path to awelist.yaml.
+      --lock="awelist.lock"
+                               Path to awelist.lock.
 
 Commands:
   add link        Add a new link to a category.
   add category    Add a new subcategory to a category.
-  enrich          Enrich YAML file. on success, awesome-lock.json file will be
+  enrich          Enrich YAML file. on success, awelist.lock file will be
                   created.
   generate        Generate file from template. uses dry data if
-                  awesome-lock.json does not exist.
+                  awelist.lock does not exist.
   report          Show details from the last enrichment.
 
 Run "awelist <command> --help" for more information on a command.
@@ -94,12 +94,12 @@ awelist add category --title "Logging" --description "All things logging" .
 
 ### Enrich the list with metadata
 
-The `enrich` command fetches metadata for each link and writes the results to `awesome-lock.json`. See [awesome-lock.json](awesome-lock.json) for an example.
+The `enrich` command fetches metadata for each link and writes the results to `awelist.lock`. See [awelist.lock](awelist.lock) for an example.
 
 ```bash
 awelist enrich
 ```
-By default, awelist reads from `awesome.yaml` in the current directory. Use the `--file` global flag to specify a different file.
+By default, awelist reads from `awelist.yaml` in the current directory. Use the `--file` global flag to specify a different file.
 
 Cached enrichments go stale after 24 hours. Change this with `--ttl`:
 
@@ -127,7 +127,7 @@ Awelist reads API keys from environment variables. You only need a key for the p
 
 ### Generate a new `README.md`
 
-The `generate` command takes a template file and produces your output. It uses `awesome-lock.json` as its data source. If that file doesn't exist, awelist builds the data on the fly without making any remote calls.
+The `generate` command takes a template file and produces your output. It uses `awelist.lock` as its data source. If that file doesn't exist, awelist builds the data on the fly without making any remote calls.
 ```bash
 awelist generate my-template.md > README.md
 ```
@@ -138,9 +138,9 @@ See [templates/readme.template](templates/readme.template) for an example templa
 
 ## Data structure for templating
 
-### 1. Structure of `awesome.yaml` (the input)
+### 1. Structure of `awelist.yaml` (the input)
 
-[awesome.yaml](./awesome.yaml) is the source of truth for awelist. It's an array of Category objects.
+[awelist.yaml](./awelist.yaml) is the source of truth for awelist. It's an array of Category objects.
 
 #### Category fields (YAML input)
 
@@ -159,9 +159,9 @@ See [templates/readme.template](templates/readme.template) for an example templa
 | **Description** | `string` | A short description. |
 | **URL** | `string` | The project's URL. |
 
-### 2. Enriched data for templates (`awesome-lock.json`)
+### 2. Enriched data for templates (`awelist.lock`)
 
-Templates run against the enriched data from `awesome-lock.json`. The structure is the same as the YAML input, with extra fields on Category and Link.
+Templates run against the enriched data from `awelist.lock`. The structure is the same as the YAML input, with extra fields on Category and Link.
 
 #### Enriched category fields
 | Field | Description | Go Template Access |

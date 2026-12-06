@@ -10,7 +10,7 @@ import (
 	"github.com/0xmzn/awelist/internal/types"
 )
 
-func GenerateOutput(w io.Writer, filename string, isHTML bool, data types.AwesomeList) error {
+func GenerateOutput(w io.Writer, filename string, isHTML bool, data types.List) error {
 	tmplContent, err := os.ReadFile(filename)
 	if err != nil {
 		return fmt.Errorf("could not read template file: %w", err)

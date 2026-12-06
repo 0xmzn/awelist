@@ -3,12 +3,12 @@ package cli
 import "github.com/alecthomas/kong"
 
 type CLI struct {
-	AwesomeFile string `name:"file" help:"Path to awesome.yaml." default:"awesome.yaml" type:"path"`
-	AwesomeLock string `name:"lock" help:"Path to awesome-lock.json." default:"awesome-lock.json" type:"path"`
+	ListFile string `name:"file" help:"Path to awelist.yaml." default:"awelist.yaml" type:"path"`
+	LockFile string `name:"lock" help:"Path to awelist.lock." default:"awelist.lock" type:"path"`
 
 	Add      AddCmd      `kong:"cmd,help='Add item to list.'"`
-	Enrich   EnrichCmd   `kong:"cmd,help='Enrich YAML file. on success, awesome-lock.json file will be created.'"`
-	Generate GenerateCmd `kong:"cmd,help='Generate file from template. uses dry data if awesome-lock.json does not exist.'"`
+	Enrich   EnrichCmd   `kong:"cmd,help='Enrich YAML file. on success, awelist.lock file will be created.'"`
+	Generate GenerateCmd `kong:"cmd,help='Generate file from template. uses dry data if awelist.lock does not exist.'"`
 	Report   ReportCmd   `kong:"cmd,help='Show details from the last enrichment.'"`
 }
 
