@@ -3,11 +3,15 @@ package store
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
+	"fmt"
 	"os"
 
 	"github.com/0xmzn/awelist/internal/types"
 	"github.com/goccy/go-yaml"
 )
+
+var ErrLockVersion = errors.New("unsupported lock file format")
 
 type FileStore struct {
 	listFilePath string
@@ -31,7 +35,7 @@ func (fs *FileStore) LoadListFile() (types.List, error) {
 	return list, nil
 }
 
-func (fs *FileStore) LoadLockFile() (*types.LockFile, error) {
+func (fs *FileStore) LoadLockFile() (*types.Lock, error) {
 	data, err := os.ReadFile(fs.lockFilePath)
 	if err != nil {
 		return nil, err
@@ -39,9 +43,15 @@ func (fs *FileStore) LoadLockFile() (*types.LockFile, error) {
 
 	data = bytes.TrimSpace(data)
 
-	var lock types.LockFile
+	var lock types.Lock
 	if err := json.Unmarshal(data, &lock); err != nil {
 		return nil, err
+	}
+	if lock.Version != types.LockVersion {
+		return nil, fmt.Errorf("%w: got version %d, want %d", ErrLockVersion, lock.Version, types.LockVersion)
+	}
+	if lock.Repos == nil {
+		lock.Repos = make(map[string]*types.RepoStats)
 	}
 
 	return &lock, nil
@@ -55,10 +65,10 @@ func (fs *FileStore) WriteListFile(list types.List) error {
 	return os.WriteFile(fs.listFilePath, data, 0644)
 }
 
-func (fs *FileStore) WriteLockFile(lock *types.LockFile) error {
+func (fs *FileStore) WriteLockFile(lock *types.Lock) error {
 	data, err := json.MarshalIndent(lock, "", "  ")
 	if err != nil {
 		return err
 	}
-	return os.WriteFile(fs.lockFilePath, data, 0644)
+	return os.WriteFile(fs.lockFilePath, append(data, '\n'), 0644)
 }

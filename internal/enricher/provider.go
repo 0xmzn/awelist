@@ -12,5 +12,6 @@ type Provider interface {
 type ProviderAttemptResult struct {
 	Metrics      types.ProviderMetrics
 	EnrichedUrls map[string]*types.GitRepoMetadata
+	NotFoundUrls map[string]bool
 	SkippedUrls  map[string]string
 }

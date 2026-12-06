@@ -31,3 +31,16 @@ func (c *Category) collectRecursive() []*Link {
 	}
 	return all
 }
+
+func (l List) Keys() []string {
+	var keys []string
+	seen := make(map[string]bool)
+	for _, link := range l.Flatten() {
+		key := link.Key()
+		if !seen[key] {
+			seen[key] = true
+			keys = append(keys, key)
+		}
+	}
+	return keys
+}

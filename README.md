@@ -94,7 +94,7 @@ awelist add category --title "Logging" --description "All things logging" .
 
 ### Enrich the list with metadata
 
-The `enrich` command fetches metadata for each link and writes the results to `awelist.lock`. See [awelist.lock](awelist.lock) for an example.
+The `enrich` command fetches metadata for each repository and writes it to `awelist.lock`. See [awelist.lock](awelist.lock) for an example.
 
 ```bash
 awelist enrich
@@ -107,6 +107,8 @@ Cached enrichments go stale after 24 hours. Change this with `--ttl`:
 awelist enrich --ttl 48h
 ```
 
+Only stale or new repositories are fetched. Repositories that fail temporarily (missing token, rate limit, network errors) aren't written to the lock file, so the next `enrich` retries them.
+
 #### Supported providers
 
 Awelist supports two providers:
@@ -116,7 +118,7 @@ Awelist supports two providers:
 | **GitHub** | `github.com/*` | Stars, archived status, last commit date |
 | **GitLab** | `gitlab.com/*` | Stars, archived status, last commit date |
 
-Links that don't match a supported provider are skipped and reported as unhandled.
+Links that don't match a supported provider are recorded as `unsupported`.
 
 #### API keys
 
@@ -125,9 +127,17 @@ Awelist reads API keys from environment variables. You only need a key for the p
 - GitHub: `GITHUB_TOKEN`
 - GitLab: `GITLAB_TOKEN`
 
+### Show the state of the last enrichment
+
+```bash
+awelist report
+```
+
+`report` lists unsupported links, repositories that weren't found (deleted, renamed or private), and links that haven't been enriched yet.
+
 ### Generate a new `README.md`
 
-The `generate` command takes a template file and produces your output. It uses `awelist.lock` as its data source. If that file doesn't exist, awelist builds the data on the fly without making any remote calls.
+The `generate` command renders a template from `awelist.yaml`, adding repository stats from `awelist.lock`. If the lock file doesn't exist, it renders without stats and makes no remote calls.
 ```bash
 awelist generate my-template.md > README.md
 ```
@@ -136,65 +146,87 @@ See [templates/readme.template](templates/readme.template) for an example templa
 
 -----
 
+## The lock file (`awelist.lock`)
+
+The lock file holds repository stats only, with no list structure, keyed by **normalized URL**. Stats from several lists can be combined by merging their `repos` maps.
+
+```json
+{
+  "version": 1,
+  "updated_at": "2026-12-06T14:14:26Z",
+  "repos": {
+    "github.com/spf13/cobra": {
+      "status": "ok",
+      "stars": 44971,
+      "last_update": "2026-07-11T00:43:07Z",
+      "enriched_at": "2026-12-06T14:10:34Z"
+    },
+    "github.com/arceus-7/chroma16": {
+      "status": "not_found",
+      "enriched_at": "2026-12-06T14:11:11Z"
+    },
+    "apitest.dev": {
+      "status": "unsupported"
+    }
+  }
+}
+```
+
+| Field | Description |
+| :--- | :--- |
+| `version` | Format version. Lock files from other versions are ignored and rebuilt by `enrich`. |
+| `repos` | Map from normalized URL to the stats below. Contains exactly the links in `awelist.yaml`; entries for removed links are dropped. |
+| `status` | `ok`, `not_found`, or `unsupported`. |
+| `stars`, `is_archived`, `last_update` | Repository stats (`ok` only). Omitted when zero or false. |
+| `enriched_at` | When the entry was last fetched (`ok` and `not_found`). |
+
+#### URL normalization
+
+Keys are built from the link URL:
+
+| Link | Key |
+| :--- | :--- |
+| `https://github.com/Spf13/Cobra/`, `git@github.com:spf13/cobra.git` | `github.com/spf13/cobra` |
+| `https://github.com/owner/repo/tree/main/pkg` | `github.com/owner/repo` |
+| `https://gitlab.com/group/sub/project/-/tree/main` | `gitlab.com/group/sub/project` |
+| `https://www.Example.com/Some/Page/#intro` | `example.com/Some/Page` |
+
+GitHub and GitLab keys are lowercased and reduced to the repository path. Keys for other sites keep the path and query string as-is; only the host is lowercased, and the scheme, `www.`, fragment and trailing slash are removed.
+
+-----
+
 ## Data structure for templating
 
-### 1. Structure of `awelist.yaml` (the input)
+Templates run against the list from `awelist.yaml`, with a few extra fields filled in by `generate`.
 
-[awelist.yaml](./awelist.yaml) is the source of truth for awelist. It's an array of Category objects.
+### Category fields
 
-#### Category fields (YAML input)
-
-| Field | Type | Description |
-| :--- | :--- | :--- |
-| **Title** | `string` | The name of the category. |
-| **Description** | `string` | An optional, brief description. |
-| **Links** | `List of Link` | An optional list of projects. |
-| **Subcategories** | `List of Category` | An optional list of nested categories. |
-
-#### Link fields (YAML input)
-
-| Field | Type | Description |
-| :--- | :--- | :--- |
-| **Title** | `string` | The name of the project. |
-| **Description** | `string` | A short description. |
-| **URL** | `string` | The project's URL. |
-
-### 2. Enriched data for templates (`awelist.lock`)
-
-Templates run against the enriched data from `awelist.lock`. The structure is the same as the YAML input, with extra fields on Category and Link.
-
-#### Enriched category fields
 | Field | Description | Go Template Access |
 | :--- | :--- | :--- |
+| `Title` | The name of the category. | `{{ .Title }}` |
+| `Description` | An optional, brief description. | `{{ .Description }}` |
 | `Slug` | A URL-friendly version of the Title (e.g., `logging`). | `{{ .Slug }}` |
-| *(All other Category fields are also available)* | | | |
+| `Links` | An optional list of links. | `{{ range .Links }}` |
+| `Subcategories` | An optional list of nested categories. | `{{ range .Subcategories }}` |
 
-#### Enriched link fields
-Each link gets a `RepoMetadata` object with these fields:
+### Link fields
 
 | Field | Description | Go Template Access |
 | :--- | :--- | :--- |
-| `RepoMetadata.Stars` | The number of stars (e.g., GitHub stargazers). | `{{ .RepoMetadata.Stars }}` |
+| `Title` | The name of the project. | `{{ .Title }}` |
+| `Description` | A short description. | `{{ .Description }}` |
+| `URL` | The project's URL. | `{{ .URL }}` |
+| `RepoMetadata` | Repository stats, or nil if the link has no `ok` entry in the lock file. | `{{ if .RepoMetadata }}` |
+| `RepoMetadata.Stars` | The number of stars. | `{{ .RepoMetadata.Stars }}` |
 | `RepoMetadata.IsArchived` | Whether the repository is archived. | `{{ .RepoMetadata.IsArchived }}` |
 | `RepoMetadata.LastUpdate` | The date of the last commit on the default branch. | `{{ .RepoMetadata.LastUpdate }}` |
-| `RepoMetadata.EnrichedAt` | Last time link was enriched. | `{{ .RepoMetadata.EnrichedAt }}` |
-| *(All other Link fields are also available)* | | |
+| `RepoMetadata.EnrichedAt` | When the stats were fetched. | `{{ .RepoMetadata.EnrichedAt }}` |
 
-### Example
+### Example `awelist.yaml`
 
-#### Input YAML
 ```yaml
 - title: Command Line
   subcategories:
-  - title: Advanced Console UIs
-    description: Libraries for building Console Applications and Console User Interfaces.
-    links:
-    - title: bubbles
-      description: TUI components for bubbletea.
-      url: https://github.com/charmbracelet/bubbles
-    - title: bubbletea
-      description: Go framework to build terminal apps, based on The Elm Architecture.
-      url: https://github.com/charmbracelet/bubbletea
   - title: Standard CLI
     description: Libraries for building standard or basic Command Line applications.
     links:
@@ -204,76 +236,6 @@ Each link gets a `RepoMetadata` object with these fields:
     - title: pflag
       description: Drop-in replacement for Go's flag package, implementing POSIX/GNU-style --flags.
       url: https://github.com/spf13/pflag
-```
-
-#### Generated JSON
-```json
-[
-  {
-    "title": "Command Line",
-    "slug": "command-line",
-    "subcategories": [
-      {
-        "title": "Advanced Console UIs",
-        "description": "Libraries for building Console Applications and Console User Interfaces.",
-        "slug": "advanced-console-uis",
-        "links": [
-          {
-            "title": "bubbles",
-            "description": "TUI components for bubbletea.",
-            "url": "https://github.com/charmbracelet/bubbles",
-            "repo_metadata": {
-              "stars": 8570,
-              "is_archived": false,
-              "last_update": "2026-06-15T09:07:40Z",
-              "enriched_at": "2026-06-21T18:03:51.961707+02:00"
-            }
-          },
-          {
-            "title": "bubbletea",
-            "description": "Go framework to build terminal apps, based on The Elm Architecture.",
-            "url": "https://github.com/charmbracelet/bubbletea",
-            "repo_metadata": {
-              "stars": 43270,
-              "is_archived": false,
-              "last_update": "2026-06-01T16:34:19Z",
-              "enriched_at": "2026-06-21T18:03:51.961709+02:00"
-            }
-          }
-        ]
-      },
-      {
-        "title": "Standard CLI",
-        "description": "Libraries for building standard or basic Command Line applications.",
-        "slug": "standard-cli",
-        "links": [
-          {
-            "title": "cobra",
-            "description": "Commander for modern Go CLI interactions.",
-            "url": "https://github.com/spf13/cobra",
-            "repo_metadata": {
-              "stars": 44137,
-              "is_archived": false,
-              "last_update": "2026-04-25T23:07:41Z",
-              "enriched_at": "2026-06-21T18:03:51.96171+02:00"
-            }
-          },
-          {
-            "title": "pflag",
-            "description": "Drop-in replacement for Go's flag package, implementing POSIX/GNU-style --flags.",
-            "url": "https://github.com/spf13/pflag",
-            "repo_metadata": {
-              "stars": 2743,
-              "is_archived": false,
-              "last_update": "2026-06-06T14:20:53Z",
-              "enriched_at": "2026-06-21T18:03:51.961711+02:00"
-            }
-          }
-        ]
-      }
-    ]
-  }
-]
 ```
 
 -----

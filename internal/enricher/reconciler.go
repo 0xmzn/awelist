@@ -13,30 +13,17 @@ func NewReconciler() Reconciler {
 	return Reconciler{}
 }
 
-func (r *Reconciler) Reconcile(yamlList types.List, jsonList types.List, ttl time.Duration) []*types.Link {
-	currentState := make(map[string]*types.Link)
-	if jsonList != nil {
-		for _, link := range jsonList.Flatten() {
-			currentState[link.URL] = link
+func (r *Reconciler) Reconcile(keys []string, prev map[string]*types.RepoStats, ttl time.Duration) (fresh map[string]*types.RepoStats, pending []string) {
+	fresh = make(map[string]*types.RepoStats)
+
+	for _, key := range keys {
+		stats, ok := prev[key]
+		if ok && stats.Status != types.StatusUnsupported && time.Since(stats.EnrichedAt) <= ttl {
+			fresh[key] = stats
+			continue
 		}
+		pending = append(pending, key)
 	}
 
-	var newLinks []*types.Link
-	var staleLinks []*types.Link
-
-	for _, link := range yamlList.Flatten() {
-		existing, found := currentState[link.URL]
-
-		if !found {
-			newLinks = append(newLinks, link)
-		} else {
-			link.RepoMetadata = existing.RepoMetadata
-
-			if link.RepoMetadata == nil || time.Since(link.RepoMetadata.EnrichedAt) > ttl {
-				staleLinks = append(staleLinks, link)
-			}
-		}
-	}
-
-	return append(newLinks, staleLinks...)
+	return fresh, pending
 }

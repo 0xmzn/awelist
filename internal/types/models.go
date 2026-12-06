@@ -1,47 +1,83 @@
 package types
 
-import "time"
+import (
+	"strings"
+	"time"
+
+	"github.com/0xmzn/awelist/internal/urlkey"
+)
 
 type GitRepoMetadata struct {
-	Stars      int       `json:"stars"`
-	IsArchived bool      `json:"is_archived"`
-	LastUpdate time.Time `json:"last_update"`
-	EnrichedAt time.Time `json:"enriched_at"`
+	Stars      int
+	IsArchived bool
+	LastUpdate time.Time
+	EnrichedAt time.Time
 }
 
 type Link struct {
-	Title       string `yaml:"title" json:"title"`
-	Description string `yaml:"description" json:"description"`
-	URL         string `yaml:"url" json:"url"`
+	Title       string `yaml:"title"`
+	Description string `yaml:"description"`
+	URL         string `yaml:"url"`
 
-	RepoMetadata *GitRepoMetadata `yaml:"-" json:"repo_metadata,omitempty"`
+	RepoMetadata *GitRepoMetadata `yaml:"-"`
+}
+
+func (l *Link) Key() string {
+	if key, err := urlkey.Normalize(l.URL); err == nil {
+		return key
+	}
+	return strings.TrimSpace(l.URL)
 }
 
 type Category struct {
-	Title         string      `yaml:"title" json:"title"`
-	Description   string      `yaml:"description,omitempty" json:"description,omitempty"`
-	Slug          string      `yaml:"-" json:"slug"`
-	Links         []*Link     `yaml:"links,omitempty" json:"links,omitempty"`
-	Subcategories []*Category `yaml:"subcategories,omitempty" json:"subcategories,omitempty"`
+	Title         string      `yaml:"title"`
+	Description   string      `yaml:"description,omitempty"`
+	Slug          string      `yaml:"-"`
+	Links         []*Link     `yaml:"links,omitempty"`
+	Subcategories []*Category `yaml:"subcategories,omitempty"`
 }
 
 type List []*Category
 
-type LockFile struct {
-	Metadata LockMetadata `json:"metadata"`
-	List     List         `json:"list"`
+const LockVersion = 1
+
+type RepoStatus string
+
+const (
+	StatusOK          RepoStatus = "ok"
+	StatusNotFound    RepoStatus = "not_found"
+	StatusUnsupported RepoStatus = "unsupported"
+)
+
+type RepoStats struct {
+	Status     RepoStatus `json:"status"`
+	Stars      int        `json:"stars,omitzero"`
+	IsArchived bool       `json:"is_archived,omitzero"`
+	LastUpdate time.Time  `json:"last_update,omitzero"`
+	EnrichedAt time.Time  `json:"enriched_at,omitzero"`
+}
+
+func (s *RepoStats) Metadata() *GitRepoMetadata {
+	if s == nil || s.Status != StatusOK {
+		return nil
+	}
+	return &GitRepoMetadata{
+		Stars:      s.Stars,
+		IsArchived: s.IsArchived,
+		LastUpdate: s.LastUpdate,
+		EnrichedAt: s.EnrichedAt,
+	}
+}
+
+type Lock struct {
+	Version   int                   `json:"version"`
+	UpdatedAt time.Time             `json:"updated_at"`
+	Repos     map[string]*RepoStats `json:"repos"`
 }
 
 type ProviderMetrics struct {
-	Provider   string `json:"provider"`
-	Attempted  int    `json:"attempted"`
-	Successful int    `json:"successful"`
-	Failed     int    `json:"failed"`
-}
-
-type LockMetadata struct {
-	UpdatedAt       time.Time         `json:"updated_at"`
-	ProviderMetrics []ProviderMetrics `json:"provider_metrics,omitempty"`
-	FailedLinks     map[string]string `json:"failed_links,omitempty"`
-	UnhandledLinks  []string          `json:"unhandled_links,omitempty"`
+	Provider   string
+	Attempted  int
+	Successful int
+	Failed     int
 }

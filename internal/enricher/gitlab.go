@@ -40,6 +40,7 @@ func (p *GitlabProvider) CanHandle(rawURL string) bool {
 
 func (p *GitlabProvider) Enrich(urls []string) (*ProviderAttemptResult, error) {
 	results := make(map[string]*types.GitRepoMetadata)
+	notFound := make(map[string]bool)
 	skipped := make(map[string]string)
 
 	if p.token == "" {
@@ -74,10 +75,15 @@ func (p *GitlabProvider) Enrich(urls []string) (*ProviderAttemptResult, error) {
 						Failed:     failedLinks,
 					},
 					EnrichedUrls: results,
+					NotFoundUrls: notFound,
 					SkippedUrls:  skipped,
 				}, rateLimitErr
 			}
 
+			if errors.Is(err, ErrRepoNotFound) {
+				notFound[u] = true
+				continue
+			}
 			skipped[u] = err.Error()
 			continue
 		}
@@ -93,6 +99,7 @@ func (p *GitlabProvider) Enrich(urls []string) (*ProviderAttemptResult, error) {
 			Failed:     failedLinks,
 		},
 		EnrichedUrls: results,
+		NotFoundUrls: notFound,
 		SkippedUrls:  skipped,
 	}, nil
 }
@@ -121,6 +128,9 @@ func (p *GitlabProvider) enrichSingle(u string) (*types.GitRepoMetadata, error) 
 				Remaining: remaining,
 				ResetAt:   time.Unix(resetEpoch, 0),
 			}
+		}
+		if resp != nil && resp.StatusCode == http.StatusNotFound {
+			return nil, ErrRepoNotFound
 		}
 		return nil, err
 	}

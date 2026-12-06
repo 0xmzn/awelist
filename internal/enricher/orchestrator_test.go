@@ -2,6 +2,7 @@ package enricher
 
 import (
 	"errors"
+	"strings"
 	"testing"
 	"time"
 
@@ -12,195 +13,226 @@ func newLink(url string) *types.Link {
 	return &types.Link{URL: url, Title: "Test"}
 }
 
+func githubOnly(u string) bool { return strings.HasPrefix(u, "github.com/") }
+
 func TestOrchestrator_EnrichList(t *testing.T) {
 	reconciler := NewReconciler()
 
-	t.Run("successfully routes links to correct providers", func(t *testing.T) {
-		urlGH := "https://github.com/user/repo"
-		urlGL := "https://gitlab.com/user/repo"
-
-		yamlList := types.List{
-			{Links: []*types.Link{newLink(urlGH), newLink(urlGL)}},
+	t.Run("routes keys to providers and writes stats", func(t *testing.T) {
+		list := types.List{
+			{Links: []*types.Link{newLink("https://github.com/User/Repo"), newLink("https://gitlab.com/user/repo")}},
 		}
 
-		ghProvider := &mockProvider{
+		gh := &mockProvider{
 			name:          "github",
-			canHandleFunc: func(u string) bool { return u == urlGH },
-			enrichFunc: func(urls []string) (*ProviderAttemptResult, error) {
+			canHandleFunc: githubOnly,
+			enrichFunc: func(keys []string) (*ProviderAttemptResult, error) {
 				return &ProviderAttemptResult{
-					EnrichedUrls: map[string]*types.GitRepoMetadata{urlGH: {Stars: 10}},
+					EnrichedUrls: map[string]*types.GitRepoMetadata{"github.com/user/repo": {Stars: 10}},
 				}, nil
 			},
 		}
-
-		glProvider := &mockProvider{
+		gl := &mockProvider{
 			name:          "gitlab",
-			canHandleFunc: func(u string) bool { return u == urlGL },
-			enrichFunc: func(urls []string) (*ProviderAttemptResult, error) {
+			canHandleFunc: func(u string) bool { return strings.HasPrefix(u, "gitlab.com/") },
+			enrichFunc: func(keys []string) (*ProviderAttemptResult, error) {
 				return &ProviderAttemptResult{
-					EnrichedUrls: map[string]*types.GitRepoMetadata{urlGL: {Stars: 20}},
+					EnrichedUrls: map[string]*types.GitRepoMetadata{"gitlab.com/user/repo": {Stars: 20}},
 				}, nil
 			},
 		}
 
-		orch := NewOrchestrator(reconciler, ghProvider, glProvider)
-		_, _, _, err := orch.EnrichList(yamlList, nil, 24*time.Hour)
-
+		res, err := NewOrchestrator(reconciler, gh, gl).EnrichList(list, nil, 24*time.Hour)
 		if err != nil {
-			t.Fatalf("expected no error, got %v", err)
+			t.Fatalf("unexpected error: %v", err)
 		}
 
-		if yamlList[0].Links[0].RepoMetadata.Stars != 10 {
-			t.Errorf("GitHub link stars mismatch: got %d", yamlList[0].Links[0].RepoMetadata.Stars)
+		if s := res.Lock.Repos["github.com/user/repo"]; s == nil || s.Status != types.StatusOK || s.Stars != 10 {
+			t.Errorf("github entry = %+v", s)
 		}
-		if yamlList[0].Links[1].RepoMetadata.Stars != 20 {
-			t.Errorf("GitLab link stars mismatch: got %d", yamlList[0].Links[1].RepoMetadata.Stars)
+		if s := res.Lock.Repos["gitlab.com/user/repo"]; s == nil || s.Status != types.StatusOK || s.Stars != 20 {
+			t.Errorf("gitlab entry = %+v", s)
+		}
+		if res.Lock.Version != types.LockVersion {
+			t.Errorf("version = %d, want %d", res.Lock.Version, types.LockVersion)
 		}
 	})
 
-	t.Run("handles provider rate limit without stopping", func(t *testing.T) {
-		url := "https://github.com/limit/me"
-		yamlList := types.List{{Links: []*types.Link{newLink(url)}}}
+	t.Run("fetches a url shared by several links once", func(t *testing.T) {
+		list := types.List{
+			{Title: "A", Links: []*types.Link{newLink("https://github.com/dup/repo")}},
+			{Title: "B", Links: []*types.Link{newLink("http://www.github.com/Dup/Repo.git")}},
+		}
+
+		var got []string
+		p := &mockProvider{
+			name:          "github",
+			canHandleFunc: githubOnly,
+			enrichFunc: func(keys []string) (*ProviderAttemptResult, error) {
+				got = keys
+				return &ProviderAttemptResult{
+					EnrichedUrls: map[string]*types.GitRepoMetadata{"github.com/dup/repo": {Stars: 7}},
+				}, nil
+			},
+		}
+
+		res, _ := NewOrchestrator(reconciler, p).EnrichList(list, nil, 24*time.Hour)
+
+		if len(got) != 1 || got[0] != "github.com/dup/repo" {
+			t.Errorf("provider got %v, want [github.com/dup/repo]", got)
+		}
+		if len(res.Lock.Repos) != 1 {
+			t.Errorf("expected 1 entry, got %v", res.Lock.Repos)
+		}
+	})
+
+	t.Run("marks unhandled links as unsupported", func(t *testing.T) {
+		list := types.List{{Links: []*types.Link{newLink("https://www.Meetup.com/GoBerlin/"), newLink("https://meetup.com/GoBerlin")}}}
+
+		p := &mockProvider{name: "github", canHandleFunc: githubOnly}
+		res, _ := NewOrchestrator(reconciler, p).EnrichList(list, nil, 24*time.Hour)
+
+		s := res.Lock.Repos["meetup.com/GoBerlin"]
+		if s == nil || s.Status != types.StatusUnsupported {
+			t.Errorf("entry = %+v, repos = %v", s, res.Lock.Repos)
+		}
+		if len(res.Lock.Repos) != 1 {
+			t.Errorf("expected 1 entry, got %d", len(res.Lock.Repos))
+		}
+	})
+
+	t.Run("records not found repositories", func(t *testing.T) {
+		list := types.List{{Links: []*types.Link{newLink("https://github.com/gone/gone")}}}
 
 		p := &mockProvider{
 			name:          "github",
-			canHandleFunc: func(u string) bool { return true },
-			enrichFunc: func(urls []string) (*ProviderAttemptResult, error) {
-				return &ProviderAttemptResult{EnrichedUrls: nil}, errors.New("limit reached")
+			canHandleFunc: githubOnly,
+			enrichFunc: func(keys []string) (*ProviderAttemptResult, error) {
+				return &ProviderAttemptResult{NotFoundUrls: map[string]bool{"github.com/gone/gone": true}}, nil
 			},
 		}
+		res, _ := NewOrchestrator(reconciler, p).EnrichList(list, nil, 24*time.Hour)
 
-		orch := NewOrchestrator(reconciler, p)
-		_, _, _, err := orch.EnrichList(yamlList, nil, 24*time.Hour)
-
-		if err != nil {
-			t.Errorf("Orchestrator should swallow rate limit errors, but returned: %v", err)
+		s := res.Lock.Repos["github.com/gone/gone"]
+		if s == nil || s.Status != types.StatusNotFound || s.EnrichedAt.IsZero() {
+			t.Errorf("entry = %+v", s)
 		}
 	})
 
-	t.Run("preserves data received before a failure", func(t *testing.T) {
-		url1 := "https://ok.com"
-		url2 := "https://fail.com"
-		yamlList := types.List{{Links: []*types.Link{newLink(url1), newLink(url2)}}}
+	t.Run("does not write temporary failures", func(t *testing.T) {
+		list := types.List{{Links: []*types.Link{newLink("https://github.com/a/a"), newLink("https://github.com/b/b")}}}
 
 		p := &mockProvider{
-			name:          "mixed",
-			canHandleFunc: func(u string) bool { return true },
-			enrichFunc: func(urls []string) (*ProviderAttemptResult, error) {
-				res := &ProviderAttemptResult{
-					EnrichedUrls: map[string]*types.GitRepoMetadata{url1: {Stars: 5}},
-				}
-				return res, errors.New("something went wrong")
+			name:          "github",
+			canHandleFunc: githubOnly,
+			enrichFunc: func(keys []string) (*ProviderAttemptResult, error) {
+				return &ProviderAttemptResult{
+					EnrichedUrls: map[string]*types.GitRepoMetadata{"github.com/a/a": {Stars: 5}},
+					SkippedUrls:  map[string]string{"github.com/b/b": "rate limited"},
+				}, &ErrProviderRateLimit{ID: "github"}
 			},
 		}
-
-		orch := NewOrchestrator(reconciler, p)
-		orch.EnrichList(yamlList, nil, 24*time.Hour)
-
-		if yamlList[0].Links[0].RepoMetadata == nil {
-			t.Error("expected link1 to have metadata despite subsequent error")
+		res, err := NewOrchestrator(reconciler, p).EnrichList(list, nil, 24*time.Hour)
+		if err != nil {
+			t.Fatalf("orchestrator should swallow provider errors, got %v", err)
 		}
-		if yamlList[0].Links[1].RepoMetadata != nil {
-			t.Error("expected link2 to be empty as it wasn't in EnrichedUrls")
+
+		if res.Lock.Repos["github.com/a/a"] == nil {
+			t.Error("expected data received before the failure to be kept")
+		}
+		if _, ok := res.Lock.Repos["github.com/b/b"]; ok {
+			t.Error("temporary failure must not be written to the lock")
+		}
+		if res.Failed["github.com/b/b"] != "rate limited" {
+			t.Errorf("failed = %v", res.Failed)
+		}
+	})
+
+	t.Run("treats keys missing from the provider result as failed", func(t *testing.T) {
+		list := types.List{{Links: []*types.Link{newLink("https://github.com/a/a")}}}
+
+		p := &mockProvider{
+			name:          "github",
+			canHandleFunc: githubOnly,
+			enrichFunc: func(keys []string) (*ProviderAttemptResult, error) {
+				return nil, errors.New("boom")
+			},
+		}
+		res, _ := NewOrchestrator(reconciler, p).EnrichList(list, nil, 24*time.Hour)
+
+		if res.Failed["github.com/a/a"] != "boom" {
+			t.Errorf("failed = %v", res.Failed)
+		}
+	})
+
+	t.Run("keeps stale stats when a refresh fails", func(t *testing.T) {
+		list := types.List{{Links: []*types.Link{newLink("https://github.com/a/a")}}}
+		old := &types.RepoStats{Status: types.StatusOK, Stars: 3, EnrichedAt: time.Now().Add(-48 * time.Hour)}
+		prev := &types.Lock{Version: types.LockVersion, Repos: map[string]*types.RepoStats{"github.com/a/a": old}}
+
+		p := &mockProvider{
+			name:          "github",
+			canHandleFunc: githubOnly,
+			enrichFunc: func(keys []string) (*ProviderAttemptResult, error) {
+				return &ProviderAttemptResult{SkippedUrls: map[string]string{"github.com/a/a": "502"}}, nil
+			},
+		}
+		res, _ := NewOrchestrator(reconciler, p).EnrichList(list, prev, 24*time.Hour)
+
+		if res.Lock.Repos["github.com/a/a"] != old {
+			t.Errorf("expected stale entry to be kept, got %+v", res.Lock.Repos["github.com/a/a"])
+		}
+	})
+
+	t.Run("skips fresh entries and prunes removed links", func(t *testing.T) {
+		list := types.List{{Links: []*types.Link{newLink("https://github.com/a/a")}}}
+		prev := &types.Lock{Version: types.LockVersion, Repos: map[string]*types.RepoStats{
+			"github.com/a/a":       {Status: types.StatusOK, EnrichedAt: time.Now()},
+			"github.com/gone/gone": {Status: types.StatusOK, EnrichedAt: time.Now()},
+		}}
+
+		called := false
+		p := &mockProvider{
+			name:          "github",
+			canHandleFunc: githubOnly,
+			enrichFunc: func(keys []string) (*ProviderAttemptResult, error) {
+				called = true
+				return &ProviderAttemptResult{}, nil
+			},
+		}
+		res, _ := NewOrchestrator(reconciler, p).EnrichList(list, prev, 24*time.Hour)
+
+		if called {
+			t.Error("provider should not be called when every entry is fresh")
+		}
+		if _, ok := res.Lock.Repos["github.com/gone/gone"]; ok {
+			t.Error("entry for removed link should be pruned")
+		}
+		if res.Lock.Repos["github.com/a/a"] == nil {
+			t.Error("fresh entry should be kept")
 		}
 	})
 
 	t.Run("traverses deep category trees", func(t *testing.T) {
-		url := "https://deep.com"
-		yamlList := types.List{
-			{
-				Title: "Root",
-				Subcategories: []*types.Category{
-					{Title: "Nested", Links: []*types.Link{newLink(url)}},
-				},
-			},
+		list := types.List{
+			{Title: "Root", Subcategories: []*types.Category{
+				{Title: "Nested", Links: []*types.Link{newLink("https://github.com/deep/repo")}},
+			}},
 		}
 
-		p := &mockProvider{
-			name:          "any",
-			canHandleFunc: func(u string) bool { return true },
-			enrichFunc: func(urls []string) (*ProviderAttemptResult, error) {
-				return &ProviderAttemptResult{
-					EnrichedUrls: map[string]*types.GitRepoMetadata{url: {Stars: 123}},
-				}, nil
-			},
-		}
-
-		orch := NewOrchestrator(reconciler, p)
-		orch.EnrichList(yamlList, nil, 24*time.Hour)
-
-		meta := yamlList[0].Subcategories[0].Links[0].RepoMetadata
-		if meta == nil || meta.Stars != 123 {
-			t.Errorf("failed to enrich deeply nested link, got: %+v", meta)
-		}
-	})
-
-	t.Run("enriches every link that shares a url", func(t *testing.T) {
-		url := "https://github.com/dup/repo"
-		first, second := newLink(url), newLink(url)
-		yamlList := types.List{
-			{Title: "A", Links: []*types.Link{first}},
-			{Title: "B", Links: []*types.Link{second}},
-		}
-
-		var gotURLs []string
 		p := &mockProvider{
 			name:          "github",
-			canHandleFunc: func(u string) bool { return true },
-			enrichFunc: func(urls []string) (*ProviderAttemptResult, error) {
-				gotURLs = urls
+			canHandleFunc: githubOnly,
+			enrichFunc: func(keys []string) (*ProviderAttemptResult, error) {
 				return &ProviderAttemptResult{
-					EnrichedUrls: map[string]*types.GitRepoMetadata{url: {Stars: 7}},
+					EnrichedUrls: map[string]*types.GitRepoMetadata{"github.com/deep/repo": {Stars: 123}},
 				}, nil
 			},
 		}
+		res, _ := NewOrchestrator(reconciler, p).EnrichList(list, nil, 24*time.Hour)
 
-		orch := NewOrchestrator(reconciler, p)
-		orch.EnrichList(yamlList, nil, 24*time.Hour)
-
-		if len(gotURLs) != 1 {
-			t.Errorf("expected provider to receive the url once, got %v", gotURLs)
-		}
-		for i, l := range []*types.Link{first, second} {
-			if l.RepoMetadata == nil || l.RepoMetadata.Stars != 7 {
-				t.Errorf("link %d: expected metadata with 7 stars, got %+v", i, l.RepoMetadata)
-			}
-		}
-	})
-
-	t.Run("reports a duplicated unhandled url once", func(t *testing.T) {
-		url := "https://unsupported.com"
-		yamlList := types.List{{Links: []*types.Link{newLink(url), newLink(url)}}}
-
-		p := &mockProvider{
-			name:          "github-only",
-			canHandleFunc: func(u string) bool { return false },
-		}
-
-		orch := NewOrchestrator(reconciler, p)
-		_, _, unhandled, _ := orch.EnrichList(yamlList, nil, 24*time.Hour)
-
-		if len(unhandled) != 1 {
-			t.Errorf("expected 1 unhandled url, got %v", unhandled)
-		}
-	})
-
-	t.Run("ignores urls with no matching provider", func(t *testing.T) {
-		yamlList := types.List{{Links: []*types.Link{newLink("https://unsupported.com")}}}
-
-		p := &mockProvider{
-			name:          "github-only",
-			canHandleFunc: func(u string) bool { return false },
-		}
-
-		orch := NewOrchestrator(reconciler, p)
-		_, _, _, err := orch.EnrichList(yamlList, nil, 24*time.Hour)
-
-		if err != nil {
-			t.Errorf("unexpected error: %v", err)
-		}
-		if yamlList[0].Links[0].RepoMetadata != nil {
-			t.Error("metadata should remain nil for unsupported URLs")
+		if s := res.Lock.Repos["github.com/deep/repo"]; s == nil || s.Stars != 123 {
+			t.Errorf("entry = %+v", s)
 		}
 	})
 }

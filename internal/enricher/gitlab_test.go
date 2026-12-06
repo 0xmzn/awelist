@@ -99,6 +99,9 @@ func TestGitlabProvider_enrichSingle(t *testing.T) {
 					JSON(map[string]string{"message": "404 Project Not Found"})
 			},
 			wantErr: true,
+			checkError: func(err error) bool {
+				return errors.Is(err, ErrRepoNotFound)
+			},
 		},
 		{
 			name: "Failure - Internal Server Error (500)",

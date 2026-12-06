@@ -70,6 +70,7 @@ func (p *GithubProvider) CanHandle(rawURL string) bool {
 
 func (p *GithubProvider) Enrich(urls []string) (*ProviderAttemptResult, error) {
 	results := make(map[string]*types.GitRepoMetadata)
+	notFound := make(map[string]bool)
 	skipped := make(map[string]string)
 
 	if p.token == "" {
@@ -100,7 +101,7 @@ func (p *GithubProvider) Enrich(urls []string) (*ProviderAttemptResult, error) {
 	var stopErr error
 
 	for i, batch := range batches {
-		rl, err := p.enrichBatch(batch, lastRL, results, skipped)
+		rl, err := p.enrichBatch(batch, lastRL, results, notFound)
 		if err != nil {
 			stopErr = err
 			markSkipped(batches[i:], skipped, err.Error())
@@ -128,14 +129,15 @@ func (p *GithubProvider) Enrich(urls []string) (*ProviderAttemptResult, error) {
 			Provider:   p.Name(),
 			Attempted:  len(urls),
 			Successful: len(results),
-			Failed:     len(skipped),
+			Failed:     len(notFound) + len(skipped),
 		},
 		EnrichedUrls: results,
+		NotFoundUrls: notFound,
 		SkippedUrls:  skipped,
 	}, stopErr
 }
 
-func (p *GithubProvider) enrichBatch(batch []repoTarget, lastRL rateLimitInfo, results map[string]*types.GitRepoMetadata, skipped map[string]string) (rateLimitInfo, error) {
+func (p *GithubProvider) enrichBatch(batch []repoTarget, lastRL rateLimitInfo, results map[string]*types.GitRepoMetadata, notFound map[string]bool) (rateLimitInfo, error) {
 	queryPtr := reflect.New(buildQueryType(len(batch)))
 
 	variables := make(map[string]any, len(batch)*2)
@@ -170,7 +172,7 @@ func (p *GithubProvider) enrichBatch(batch []repoTarget, lastRL rateLimitInfo, r
 	for i, t := range batch {
 		repo := qv.FieldByName(fmt.Sprintf("R%d", i)).Interface().(*repoNode)
 		if repo == nil {
-			skipped[t.url] = "repository not found, renamed, or inaccessible"
+			notFound[t.url] = true
 			continue
 		}
 

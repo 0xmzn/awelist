@@ -6,6 +6,7 @@ import (
 	"os"
 	"time"
 
+	"github.com/0xmzn/awelist/internal/store"
 	"github.com/0xmzn/awelist/internal/types"
 )
 
@@ -14,68 +15,81 @@ type EnrichCmd struct {
 }
 
 func (c *EnrichCmd) Run(deps *Dependencies) error {
-	enricher := deps.Enricher
-
 	list, err := deps.Store.LoadListFile()
 	if err != nil {
 		return err
 	}
 
-	var jsonList types.List
 	lock, err := deps.Store.LoadLockFile()
-	if err != nil {
-		if errors.Is(err, os.ErrNotExist) {
-			fmt.Println("no lock file found, performing full enrichment")
-		} else {
-			return err
-		}
-	} else {
-		jsonList = lock.List
+	switch {
+	case errors.Is(err, os.ErrNotExist):
+		fmt.Println("no lock file found, performing full enrichment")
+	case errors.Is(err, store.ErrLockVersion):
+		fmt.Println("lock file uses an older format, performing full enrichment")
+	case err != nil:
+		return err
 	}
 
-	metrics, failedLinks, unhandled, err := enricher.EnrichList(list, jsonList, c.TTL)
+	res, err := deps.Enricher.EnrichList(list, lock, c.TTL)
 	if err != nil {
 		return err
 	}
 
-	newLock := &types.LockFile{
-		Metadata: types.LockMetadata{
-			UpdatedAt:       time.Now(),
-			ProviderMetrics: metrics,
-			FailedLinks:     failedLinks,
-			UnhandledLinks:  unhandled,
-		},
-		List: list,
-	}
-
-	if err = deps.Store.WriteLockFile(newLock); err != nil {
+	if err = deps.Store.WriteLockFile(res.Lock); err != nil {
 		return err
 	}
 
-	printSummary(metrics, len(unhandled))
-	if len(failedLinks) > 0 {
-		fmt.Println("\nSome links failed. Run 'awelist report' for details.")
+	fmt.Println()
+	for _, m := range res.Metrics {
+		fmt.Printf("  - %s | Attempted: %d | Succeeded: %d | Failed: %d\n",
+			m.Provider, m.Attempted, m.Successful, m.Failed)
+	}
+	printSummary(list, res.Lock)
+
+	if len(res.Failed) > 0 {
+		fmt.Printf("\n%d repositories could not be enriched this run. Run 'awelist report' for details.\n", len(res.Failed))
 	}
 	return nil
 }
 
-func printSummary(metrics []types.ProviderMetrics, unhandled int) {
-	var total, succeeded, failed int
-	for _, m := range metrics {
-		total += m.Attempted
-		succeeded += m.Successful
-		failed += m.Failed
-	}
-	total += unhandled
+type summary struct {
+	links    int
+	keys     int
+	byStatus map[types.RepoStatus][]string
+	pending  []string
+	urls     map[string][]string
+}
 
-	fmt.Printf("\nSummary: %d total | %d succeeded | %d failed | %d skipped\n",
-		total, succeeded, failed, unhandled)
+func summarize(list types.List, lock *types.Lock) summary {
+	s := summary{
+		byStatus: make(map[types.RepoStatus][]string),
+		urls:     make(map[string][]string),
+	}
 
-	for _, m := range metrics {
-		fmt.Printf("  - %s | Attempted: %d | Succeeded: %d | Failed: %d\n",
-			m.Provider, m.Attempted, m.Successful, m.Failed)
+	for _, link := range list.Flatten() {
+		s.links++
+		key := link.Key()
+		s.urls[key] = append(s.urls[key], link.URL)
 	}
-	if unhandled > 0 {
-		fmt.Printf("  - Other | %d skipped (no supported source)\n", unhandled)
+
+	for _, key := range list.Keys() {
+		s.keys++
+		stats, ok := lock.Repos[key]
+		if !ok {
+			s.pending = append(s.pending, key)
+			continue
+		}
+		s.byStatus[stats.Status] = append(s.byStatus[stats.Status], key)
 	}
+	return s
+}
+
+func printSummary(list types.List, lock *types.Lock) {
+	s := summarize(list, lock)
+	fmt.Printf("\nSummary: %d links (%d unique) | %d ok | %d not found | %d unsupported | %d not enriched\n",
+		s.links, s.keys,
+		len(s.byStatus[types.StatusOK]),
+		len(s.byStatus[types.StatusNotFound]),
+		len(s.byStatus[types.StatusUnsupported]),
+		len(s.pending))
 }
