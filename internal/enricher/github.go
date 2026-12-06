@@ -3,13 +3,13 @@ package enricher
 import (
 	"context"
 	"fmt"
-	"net/url"
 	"os"
 	"reflect"
 	"strings"
 	"time"
 
 	"github.com/0xmzn/awelist/internal/types"
+	"github.com/0xmzn/awelist/internal/urlkey"
 	"github.com/shurcooL/githubv4"
 	"golang.org/x/oauth2"
 )
@@ -63,31 +63,9 @@ func (p *GithubProvider) Name() string {
 	return "GitHub"
 }
 
-var githubReservedPaths = map[string]bool{
-	"features":    true,
-	"topics":      true,
-	"trending":    true,
-	"search":      true,
-	"settings":    true,
-	"about":       true,
-	"pricing":     true,
-	"marketplace": true,
-}
-
 func (p *GithubProvider) CanHandle(rawURL string) bool {
-	u, err := url.Parse(rawURL)
-	if err != nil {
-		return false
-	}
-
-	if u.Hostname() != "github.com" && u.Hostname() != "www.github.com" {
-		return false
-	}
-
-	path := strings.Trim(u.Path, "/")
-	parts := strings.Split(path, "/")
-
-	return len(parts) == 2 && !githubReservedPaths[parts[0]]
+	repo, ok := urlkey.ParseRepo(rawURL)
+	return ok && repo.Host == urlkey.GithubHost
 }
 
 func (p *GithubProvider) Enrich(urls []string) (*ProviderAttemptResult, error) {
@@ -245,16 +223,11 @@ func markSkipped(batches [][]repoTarget, skipped map[string]string, reason strin
 }
 
 func (p *GithubProvider) parseURL(rawURL string) (owner, repo string, err error) {
-	u, err := url.Parse(rawURL)
-	if err != nil {
-		return "", "", fmt.Errorf("invalid url: %w", err)
-	}
-	path := strings.Trim(u.Path, "/")
-	parts := strings.Split(path, "/")
-
-	if len(parts) < 2 {
-		return "", "", fmt.Errorf("not a repository URL")
+	r, ok := urlkey.ParseRepo(rawURL)
+	if !ok || r.Host != urlkey.GithubHost {
+		return "", "", fmt.Errorf("not a GitHub repository URL")
 	}
 
-	return parts[0], parts[1], nil
+	owner, repo, _ = strings.Cut(r.Path, "/")
+	return owner, repo, nil
 }

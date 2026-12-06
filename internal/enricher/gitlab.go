@@ -4,26 +4,14 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
-	"net/url"
 	"os"
 	"strconv"
-	"strings"
 	"time"
 
 	"github.com/0xmzn/awelist/internal/types"
+	"github.com/0xmzn/awelist/internal/urlkey"
 	gitlab "gitlab.com/gitlab-org/api/client-go"
 )
-
-var gitlabReservedPaths = map[string]bool{
-	"dashboard": true,
-	"projects":  true,
-	"groups":    true,
-	"users":     true,
-	"help":      true,
-	"explore":   true,
-	"stats":     true,
-	"search":    true,
-}
 
 type GitlabProvider struct {
 	token  string
@@ -46,27 +34,8 @@ func (p *GitlabProvider) Name() string {
 }
 
 func (p *GitlabProvider) CanHandle(rawURL string) bool {
-	u, err := url.Parse(rawURL)
-	if err != nil {
-		return false
-	}
-
-	if u.Hostname() != "gitlab.com" && u.Hostname() != "www.gitlab.com" {
-		return false
-	}
-
-	path := strings.Trim(u.Path, "/")
-	parts := strings.Split(path, "/")
-
-	if len(parts) < 2 {
-		return false
-	}
-
-	if gitlabReservedPaths[parts[0]] {
-		return false
-	}
-
-	return true
+	repo, ok := urlkey.ParseRepo(rawURL)
+	return ok && repo.Host == urlkey.GitlabHost
 }
 
 func (p *GitlabProvider) Enrich(urls []string) (*ProviderAttemptResult, error) {
@@ -175,16 +144,9 @@ func (p *GitlabProvider) extractMetadataFromProject(project *gitlab.Project) typ
 }
 
 func (p *GitlabProvider) getPath(rawURL string) (string, error) {
-	u, err := url.Parse(rawURL)
-	if err != nil {
-		return "", fmt.Errorf("invalid url: %w", err)
+	repo, ok := urlkey.ParseRepo(rawURL)
+	if !ok || repo.Host != urlkey.GitlabHost {
+		return "", fmt.Errorf("not a GitLab repository URL")
 	}
-	path := strings.Trim(u.Path, "/")
-	parts := strings.Split(path, "/")
-
-	if len(parts) < 2 {
-		return "", fmt.Errorf("not a repository URL")
-	}
-
-	return fmt.Sprintf("%s/%s", parts[0], parts[1]), nil
+	return repo.Path, nil
 }
