@@ -3,11 +3,10 @@ package awelist
 import (
 	"fmt"
 
-	"github.com/0xmzn/awelist/internal/types"
 	"github.com/gosimple/slug"
 )
 
-func AddLink(list *types.List, path []string, link types.Link) error {
+func AddLink(list *List, path []string, link Link) error {
 	if len(path) == 0 {
 		return fmt.Errorf("path cannot be empty when adding a link")
 	}
@@ -30,7 +29,7 @@ func AddLink(list *types.List, path []string, link types.Link) error {
 	return nil
 }
 
-func AddCategory(list *types.List, path []string, newCat types.Category) error {
+func AddCategory(list *List, path []string, newCat Category) error {
 	if len(path) == 0 || (len(path) == 1 && path[0] == ".") {
 		for _, c := range *list {
 			if slug.Make(c.Title) == slug.Make(newCat.Title) {
@@ -56,9 +55,9 @@ func AddCategory(list *types.List, path []string, newCat types.Category) error {
 	return nil
 }
 
-func findCategory(list types.List, path []string) (*types.Category, error) {
+func findCategory(list List, path []string) (*Category, error) {
 	targetSlug := slug.Make(path[0])
-	var found *types.Category
+	var found *Category
 
 	for _, c := range list {
 		if slug.Make(c.Title) == targetSlug {

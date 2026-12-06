@@ -7,14 +7,14 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/0xmzn/awelist/internal/awelist"
+	"github.com/0xmzn/awelist"
 	"github.com/0xmzn/awelist/internal/store"
 	"github.com/0xmzn/awelist/internal/types"
 	"github.com/goccy/go-yaml"
 )
 
 func TestMarkdownRoundTrip(t *testing.T) {
-	files := store.New(filepath.Join("..", "..", "awelist.yaml"), "")
+	files := store.New("awelist.yaml", "")
 	list, err := files.LoadListFile()
 	if err != nil {
 		t.Fatal(err)
@@ -30,10 +30,10 @@ func TestMarkdownRoundTrip(t *testing.T) {
 	}
 
 	templates := []string{
-		filepath.Join("..", "..", "templates", "readme.template"),
-		filepath.Join("..", "parse", "testdata", "lint.template"),
-		filepath.Join("..", "parse", "testdata", "emdash.template"),
-		filepath.Join("..", "parse", "testdata", "bold-colon.template"),
+		filepath.Join("templates", "readme.template"),
+		filepath.Join("internal", "parse", "testdata", "lint.template"),
+		filepath.Join("internal", "parse", "testdata", "emdash.template"),
+		filepath.Join("internal", "parse", "testdata", "bold-colon.template"),
 	}
 	for _, path := range templates {
 		t.Run(filepath.Base(path), func(t *testing.T) {

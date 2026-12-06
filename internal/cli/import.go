@@ -9,7 +9,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/0xmzn/awelist/internal/awelist"
+	"github.com/0xmzn/awelist"
 )
 
 type ImportCmd struct {

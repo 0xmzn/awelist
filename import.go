@@ -4,17 +4,16 @@ import (
 	"errors"
 
 	"github.com/0xmzn/awelist/internal/parse"
-	"github.com/0xmzn/awelist/internal/types"
 )
 
 var ErrNoEntries = errors.New("no entries found")
 
 type ImportResult struct {
-	List          types.List
+	List          List
 	Title         string
 	LinkCount     int
 	CategoryCount int
-	Diagnostics   parse.Diagnostics
+	Diagnostics   Diagnostics
 }
 
 func ImportMarkdown(src []byte) (ImportResult, error) {
@@ -32,7 +31,7 @@ func ImportMarkdown(src []byte) (ImportResult, error) {
 	return result, nil
 }
 
-func countCategories(categories types.List) int {
+func countCategories(categories List) int {
 	count := len(categories)
 	for _, category := range categories {
 		count += countCategories(category.Subcategories)
