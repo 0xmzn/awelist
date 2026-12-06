@@ -11,7 +11,7 @@ func (l List) TotalCount() int {
 func (l List) Flatten() []*Link {
 	var links []*Link
 	for _, c := range l {
-		links = append(links, c.collectRecursive()...)
+		links = c.collectRecursive(links)
 	}
 	return links
 }
@@ -24,12 +24,12 @@ func (c *Category) countRecursive() int {
 	return n
 }
 
-func (c *Category) collectRecursive() []*Link {
-	all := c.Links
+func (c *Category) collectRecursive(links []*Link) []*Link {
+	links = append(links, c.Links...)
 	for _, sub := range c.Subcategories {
-		all = append(all, sub.collectRecursive()...)
+		links = sub.collectRecursive(links)
 	}
-	return all
+	return links
 }
 
 func (l List) Keys() []string {
