@@ -1,4 +1,4 @@
-package list
+package awelist
 
 import (
 	"fmt"
@@ -7,18 +7,12 @@ import (
 	"github.com/gosimple/slug"
 )
 
-type Manager struct{}
-
-func NewManager() *Manager {
-	return &Manager{}
-}
-
-func (m *Manager) AddLink(list types.List, link *types.Link, path []string) error {
+func AddLink(list *types.List, path []string, link types.Link) error {
 	if len(path) == 0 {
 		return fmt.Errorf("path cannot be empty when adding a link")
 	}
 
-	cat, err := m.findCategory(list, path)
+	cat, err := findCategory(*list, path)
 	if err != nil {
 		return err
 	}
@@ -32,22 +26,22 @@ func (m *Manager) AddLink(list types.List, link *types.Link, path []string) erro
 		}
 	}
 
-	cat.Links = append(cat.Links, link)
+	cat.Links = append(cat.Links, &link)
 	return nil
 }
 
-func (m *Manager) AddCategory(list *types.List, newCat *types.Category, path []string) error {
+func AddCategory(list *types.List, path []string, newCat types.Category) error {
 	if len(path) == 0 || (len(path) == 1 && path[0] == ".") {
 		for _, c := range *list {
 			if slug.Make(c.Title) == slug.Make(newCat.Title) {
 				return fmt.Errorf("category %q already exists at root", newCat.Title)
 			}
 		}
-		*list = append(*list, newCat)
+		*list = append(*list, &newCat)
 		return nil
 	}
 
-	parent, err := m.findCategory(*list, path)
+	parent, err := findCategory(*list, path)
 	if err != nil {
 		return err
 	}
@@ -58,11 +52,11 @@ func (m *Manager) AddCategory(list *types.List, newCat *types.Category, path []s
 		}
 	}
 
-	parent.Subcategories = append(parent.Subcategories, newCat)
+	parent.Subcategories = append(parent.Subcategories, &newCat)
 	return nil
 }
 
-func (m *Manager) findCategory(list types.List, path []string) (*types.Category, error) {
+func findCategory(list types.List, path []string) (*types.Category, error) {
 	targetSlug := slug.Make(path[0])
 	var found *types.Category
 
@@ -81,5 +75,5 @@ func (m *Manager) findCategory(list types.List, path []string) (*types.Category,
 		return found, nil
 	}
 
-	return m.findCategory(types.List(found.Subcategories), path[1:])
+	return findCategory(found.Subcategories, path[1:])
 }

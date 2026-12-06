@@ -9,8 +9,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/0xmzn/awelist/internal/parse"
-	"github.com/0xmzn/awelist/internal/types"
+	"github.com/0xmzn/awelist/internal/awelist"
 )
 
 type ImportCmd struct {
@@ -49,10 +48,12 @@ func (cmd *ImportCmd) Run(deps *Dependencies) error {
 		}
 	}
 
-	res := parse.Markdown(src)
-	links := res.List.TotalCount()
-	if links == 0 {
-		return fmt.Errorf("no entries found in %s", cmd.Source)
+	res, err := awelist.ImportMarkdown(src)
+	if errors.Is(err, awelist.ErrNoEntries) {
+		return fmt.Errorf("%w in %s", err, cmd.Source)
+	}
+	if err != nil {
+		return err
 	}
 
 	if err := deps.Store.WriteListFile(res.List); err != nil {
@@ -61,8 +62,8 @@ func (cmd *ImportCmd) Run(deps *Dependencies) error {
 
 	summary := importSummary{
 		Title:      res.Title,
-		Categories: countCategories(res.List),
-		Links:      links,
+		Categories: res.CategoryCount,
+		Links:      res.LinkCount,
 		Shapes:     res.Diagnostics.Shapes,
 		Skipped:    res.Diagnostics.Skipped,
 	}
@@ -111,14 +112,6 @@ func (cmd *ImportCmd) read(stdin io.Reader) ([]byte, error) {
 		return nil, fmt.Errorf("failed to read %s: %w", cmd.Source, err)
 	}
 	return src, nil
-}
-
-func countCategories(cats []*types.Category) int {
-	n := 0
-	for _, c := range cats {
-		n += 1 + countCategories(c.Subcategories)
-	}
-	return n
 }
 
 func formatCounts(m map[string]int) string {

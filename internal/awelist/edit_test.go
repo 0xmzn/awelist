@@ -1,10 +1,11 @@
-package list
+package awelist_test
 
 import (
 	"slices"
 	"strings"
 	"testing"
 
+	"github.com/0xmzn/awelist/internal/awelist"
 	"github.com/0xmzn/awelist/internal/types"
 )
 
@@ -45,7 +46,7 @@ func areLinksEqual(a, b []*types.Link) bool {
 	return true
 }
 
-func TestManager_AddLink(t *testing.T) {
+func TestAddLink(t *testing.T) {
 	tests := []struct {
 		name          string
 		path          []string
@@ -144,9 +145,8 @@ func TestManager_AddLink(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			list := mockList()
-			mngr := NewManager()
 
-			err := mngr.AddLink(list, tt.newLink, tt.path)
+			err := awelist.AddLink(&list, tt.path, *tt.newLink)
 
 			if tt.expectedErr == "" {
 				if err != nil {
@@ -174,7 +174,7 @@ func TestManager_AddLink(t *testing.T) {
 	}
 }
 
-func TestManager_AddCategory(t *testing.T) {
+func TestAddCategory(t *testing.T) {
 	tests := []struct {
 		name                string
 		path                []string
@@ -219,9 +219,8 @@ func TestManager_AddCategory(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			list := mockList()
-			mngr := NewManager()
 
-			err := mngr.AddCategory(&list, tt.newCategory, tt.path)
+			err := awelist.AddCategory(&list, tt.path, *tt.newCategory)
 
 			if tt.expectedErr == "" {
 				if err != nil {
