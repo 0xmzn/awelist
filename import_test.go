@@ -4,7 +4,7 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/0xmzn/awelist/internal/awelist"
+	"github.com/0xmzn/awelist"
 )
 
 func TestImportMarkdown(t *testing.T) {

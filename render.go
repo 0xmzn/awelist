@@ -7,7 +7,6 @@ import (
 	"slices"
 	text "text/template"
 
-	"github.com/0xmzn/awelist/internal/types"
 	"github.com/gosimple/slug"
 )
 
@@ -16,7 +15,7 @@ type RenderOptions struct {
 	TemplateName string
 }
 
-func Render(w io.Writer, source string, list types.List, lock *types.Lock, opts RenderOptions) error {
+func Render(w io.Writer, source string, list List, lock *Lock, opts RenderOptions) error {
 	name := opts.TemplateName
 	if name == "" {
 		name = "awelist"
@@ -26,7 +25,7 @@ func Render(w io.Writer, source string, list types.List, lock *types.Lock, opts 
 		return err
 	}
 
-	var repos map[string]*types.RepoStats
+	var repos map[string]*RepoStats
 	if lock != nil {
 		repos = lock.Repos
 	}
@@ -48,7 +47,7 @@ func newTemplate(isHTML bool, name string, content string) (templateExecutor, er
 	return text.New(name).Parse(content)
 }
 
-func renderList(list types.List, repos map[string]*types.RepoStats) types.List {
+func renderList(list List, repos map[string]*RepoStats) List {
 	out := slices.Clone(list)
 	for i, cat := range list {
 		copyCat := *cat

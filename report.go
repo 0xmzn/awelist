@@ -1,26 +1,22 @@
 package awelist
 
-import (
-	"time"
-
-	"github.com/0xmzn/awelist/internal/types"
-)
+import "time"
 
 type ListReport struct {
 	LastEnrichedAt time.Time
 	Links          int
 	UniqueKeys     int
-	ByStatus       map[types.RepoStatus][]string
+	ByStatus       map[RepoStatus][]string
 	Pending        []string
 	URLs           map[string][]string
 }
 
-func Report(list types.List, lock *types.Lock) ListReport {
+func Report(list List, lock *Lock) ListReport {
 	r := ListReport{
-		ByStatus: make(map[types.RepoStatus][]string),
+		ByStatus: make(map[RepoStatus][]string),
 		URLs:     make(map[string][]string),
 	}
-	var repos map[string]*types.RepoStats
+	var repos map[string]*RepoStats
 	if lock != nil {
 		r.LastEnrichedAt = lock.UpdatedAt
 		repos = lock.Repos

@@ -17,8 +17,8 @@ func (r *Reconciler) Reconcile(keys []string, prev map[string]*types.RepoStats, 
 	fresh = make(map[string]*types.RepoStats)
 
 	for _, key := range keys {
-		stats, ok := prev[key]
-		if ok && stats.Status != types.StatusUnsupported && time.Since(stats.EnrichedAt) <= ttl {
+		stats := prev[key]
+		if stats != nil && stats.Status != types.StatusUnsupported && time.Since(stats.EnrichedAt) <= ttl {
 			fresh[key] = stats
 			continue
 		}

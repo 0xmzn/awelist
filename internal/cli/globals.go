@@ -1,7 +1,7 @@
 package cli
 
 import (
-	"github.com/0xmzn/awelist/internal/awelist"
+	"github.com/0xmzn/awelist"
 	"github.com/0xmzn/awelist/internal/store"
 )
 

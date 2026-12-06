@@ -3,8 +3,7 @@ package cli
 import (
 	"fmt"
 
-	"github.com/0xmzn/awelist/internal/awelist"
-	"github.com/0xmzn/awelist/internal/types"
+	"github.com/0xmzn/awelist"
 )
 
 type AddCmd struct {
@@ -33,7 +32,7 @@ func (cmd *AddLinkCmd) Run(deps *Dependencies) error {
 		return err
 	}
 
-	newLink := types.Link{
+	newLink := awelist.Link{
 		Title:       cmd.Title,
 		Description: cmd.Description,
 		URL:         cmd.URL,
@@ -59,7 +58,7 @@ func (cmd *AddCategoryCmd) Run(deps *Dependencies) error {
 		return err
 	}
 
-	newCat := types.Category{
+	newCat := awelist.Category{
 		Title:       cmd.Title,
 		Description: cmd.Description,
 	}

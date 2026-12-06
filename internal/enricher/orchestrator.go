@@ -27,6 +27,10 @@ type Result struct {
 }
 
 func (o *Orchestrator) EnrichList(ctx context.Context, list types.List, prev *types.Lock, ttl time.Duration, onEvent func(Event)) (*Result, error) {
+	return o.EnrichKeys(ctx, list.Keys(), prev, ttl, onEvent)
+}
+
+func (o *Orchestrator) EnrichKeys(ctx context.Context, keys []string, prev *types.Lock, ttl time.Duration, onEvent func(Event)) (*Result, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
@@ -35,7 +39,7 @@ func (o *Orchestrator) EnrichList(ctx context.Context, list types.List, prev *ty
 		prevRepos = prev.Repos
 	}
 
-	repos, pending := o.reconciler.Reconcile(list.Keys(), prevRepos, ttl)
+	repos, pending := o.reconciler.Reconcile(keys, prevRepos, ttl)
 	emit(onEvent, Event{Kind: EventStarted, Count: len(pending)})
 
 	byProvider := make(map[Provider][]string)
@@ -107,7 +111,7 @@ func (o *Orchestrator) EnrichList(ctx context.Context, list types.List, prev *ty
 				}
 			}
 			res.Failed[key] = reason
-			if old, ok := prevRepos[key]; ok && old.Status != types.StatusUnsupported {
+			if old := prevRepos[key]; old != nil && old.Status != types.StatusUnsupported {
 				repos[key] = old
 			}
 		}

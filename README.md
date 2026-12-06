@@ -42,6 +42,64 @@ go build ./cmd/awelist
 
 -----
 
+## Go API
+
+Import `github.com/0xmzn/awelist` from a Go program. If you already parse your
+README, pass the URLs you extract directly to `EnrichLinks`. No YAML or lock
+file is required.
+
+```go
+package main
+
+import (
+	"context"
+	"fmt"
+	"log"
+	"os"
+
+	"github.com/0xmzn/awelist"
+)
+
+func main() {
+	urls := []string{"https://github.com/spf13/cobra"}
+	enricher, err := awelist.NewEnricher(os.Getenv("GITHUB_TOKEN"), "")
+	if err != nil {
+		log.Fatal(err)
+	}
+	result, err := enricher.EnrichLinks(context.Background(), urls, nil, awelist.EnrichOptions{})
+	if err != nil {
+		log.Fatal(err)
+	}
+	for _, url := range urls {
+		outcome, ok := result.Lookup(url)
+		if !ok {
+			continue
+		}
+		if outcome.Failure != "" {
+			fmt.Printf("%s: check failed: %s\n", url, outcome.Failure)
+			continue
+		}
+		if stats := outcome.Stats; stats != nil {
+			fmt.Printf("%s: %s (archived: %t, last commit: %v)\n", url, stats.Status, stats.IsArchived, stats.LastUpdate)
+		}
+	}
+}
+```
+
+Use `Enrich` instead if you have an `awelist.List` with categories and
+subcategories. Both methods deduplicate lookups by normalized URL, and
+`Lookup` accepts the original URL. A failed refresh can return both a failure
+and cached stats; check `Failure` before treating the stats as current.
+`StatusNotFound` means the repository did not resolve with the credentials
+used, not that the original URL is definitely broken. `StatusUnsupported`
+means no provider checked the URL. A zero `LastUpdate` means no commit date
+was available. Your program decides what counts as stale and how to report it.
+
+To reuse cached results, pass the previous result's `Lock` and set
+`EnrichOptions.TTL` to how long you want results to be considered fresh.
+
+-----
+
 ## Usage
 
 The tool has five main commands: `import`, `add`, `enrich`, `generate` and `report`.
