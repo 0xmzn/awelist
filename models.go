@@ -33,7 +33,7 @@ const (
 	// StatusOK is recorded when repository metadata is available.
 	StatusOK = types.StatusOK
 	// StatusNotFound is recorded when the repository cannot be resolved with
-	// the supplied credentials. It is not proof that the original link is broken.
+	// the supplied credentials, for example when the repository is private.
 	StatusNotFound = types.StatusNotFound
 	// StatusUnsupported is recorded when no provider supports the URL.
 	StatusUnsupported = types.StatusUnsupported

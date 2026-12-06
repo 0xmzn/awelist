@@ -20,10 +20,9 @@ type RenderOptions struct {
 	TemplateName string
 }
 
-// Render is used to write template output to w. Template text, not a file
-// path, must be supplied as source. If lock is nil, repository metadata is
-// omitted. The list and lock are not changed. If execution fails after
-// output is started, partial output can be written to w.
+// Render is used to write output to w. The template text is supplied as
+// source. If lock is nil, repository metadata is omitted. The list and lock
+// are not changed. If execution fails, partial output can be written to w.
 func Render(w io.Writer, source string, list List, lock *Lock, opts RenderOptions) error {
 	name := opts.TemplateName
 	if name == "" {

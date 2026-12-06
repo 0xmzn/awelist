@@ -14,8 +14,8 @@ type Enricher struct {
 }
 
 // NewEnricher is used to configure an [Enricher] with the supplied tokens.
-// If a token is empty, checks for that provider are skipped. Each skipped
-// repository check is recorded as a failure, not as [StatusNotFound].
+// If a check is due and its token is empty, the check is recorded as a
+// failure, not as [StatusNotFound].
 func NewEnricher(githubToken, gitlabToken string) (*Enricher, error) {
 	gitlab, err := enricher.NewGitlabProvider(gitlabToken)
 	if err != nil {
@@ -90,11 +90,11 @@ func (e *Enricher) Enrich(ctx context.Context, list List, previous *Lock, opts E
 	return e.enrichKeys(ctx, list.Keys(), previous, opts)
 }
 
-// EnrichLinks is used to check repository URLs without a category tree.
-// URLs with the same normalized key are checked once.
+// EnrichLinks is used to check a slice of repository URLs. URLs with the
+// same normalized key are checked once.
 //
-// A previous [Lock] can be supplied for cache reuse. If previous is nil,
-// no cache is used. No lock file is required or written.
+// Recent results are reused when a previous [Lock] and a positive TTL in
+// [EnrichOptions] are supplied. If previous is nil, no cache is used.
 //
 // Provider failures are recorded in the result with any successful checks.
 // If context cancellation or a deadline is detected, a context error and

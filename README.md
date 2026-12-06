@@ -44,13 +44,11 @@ go build ./cmd/awelist
 
 ## Go API
 
-Awelist can be used as a Go package without the CLI. URLs from an existing
-parser can be supplied to `EnrichLinks`. If a category tree is already
-available as an `awelist.List`, it can be supplied to `Enrich` instead.
+Repository metadata can be requested for a slice of URLs with `EnrichLinks`
+or for an `awelist.List` with `Enrich`.
 
-In this example, GitHub repository metadata is requested for one URL. A
-GitHub token must be set in `GITHUB_TOKEN` before the example is run. No YAML
-or lock file is required.
+In this example, metadata is requested for one GitHub repository.
+`GITHUB_TOKEN` must be set to a GitHub token before the example is run.
 
 ```go
 package main
@@ -90,19 +88,22 @@ func main() {
 }
 ```
 
-The outcome is read with `Lookup` using the original URL. A repository status
-or a check failure is printed. `StatusNotFound` means the repository could
-not be resolved with the supplied credentials. It is not proof that the
-original link is broken. `StatusUnsupported` means the URL is not supported
-by any provider. A zero `LastUpdate` means no date was available.
+The outcome is read with `Lookup` using the original URL. If `Failure` is
+set, the check failed. Otherwise, the repository status is read from
+`Stats.Status`:
+
+- `StatusOK`: Metadata was obtained. If no date was available, `LastUpdate`
+  is zero.
+- `StatusNotFound`: The repository could not be resolved with the supplied
+  credentials.
+- `StatusUnsupported`: The URL is not supported by any provider.
 
 Recent results can be reused if the previous result's `Lock` and a positive
 `EnrichOptions.TTL` are supplied. If a refresh fails, both cached stats and
 a failure can be returned. The `Failure` field must be checked before the
 stats are used as current data.
 
-The [Go API reference](https://pkg.go.dev/github.com/0xmzn/awelist) includes
-method details and more examples.
+More details are provided in the [Go API reference](https://pkg.go.dev/github.com/0xmzn/awelist).
 
 -----
 
