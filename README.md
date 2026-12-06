@@ -44,9 +44,11 @@ go build ./cmd/awelist
 
 ## Go API
 
-Import `github.com/0xmzn/awelist` from a Go program. If you already parse your
-README, pass the URLs you extract directly to `EnrichLinks`. No YAML or lock
-file is required.
+Repository metadata can be requested for a slice of URLs with `EnrichLinks`
+or for an `awelist.List` with `Enrich`.
+
+In this example, metadata is requested for one GitHub repository.
+`GITHUB_TOKEN` must be set to a GitHub token before the example is run.
 
 ```go
 package main
@@ -86,17 +88,22 @@ func main() {
 }
 ```
 
-Use `Enrich` instead if you have an `awelist.List` with categories and
-subcategories. Both methods deduplicate lookups by normalized URL, and
-`Lookup` accepts the original URL. A failed refresh can return both a failure
-and cached stats; check `Failure` before treating the stats as current.
-`StatusNotFound` means the repository did not resolve with the credentials
-used, not that the original URL is definitely broken. `StatusUnsupported`
-means no provider checked the URL. A zero `LastUpdate` means no commit date
-was available. Your program decides what counts as stale and how to report it.
+The outcome is read with `Lookup` using the original URL. If `Failure` is
+set, the check failed. Otherwise, the repository status is read from
+`Stats.Status`:
 
-To reuse cached results, pass the previous result's `Lock` and set
-`EnrichOptions.TTL` to how long you want results to be considered fresh.
+- `StatusOK`: Metadata was obtained. If no date was available, `LastUpdate`
+  is zero.
+- `StatusNotFound`: The repository could not be resolved with the supplied
+  credentials.
+- `StatusUnsupported`: The URL is not supported by any provider.
+
+If the previous result's `Lock` is supplied, cached results can be reused up
+to the age set by `EnrichOptions.TTL`. If a refresh fails, both cached stats
+and a failure can be returned. The `Failure` field must be checked before
+the stats are used as current data.
+
+More details are provided in the [Go API reference](https://pkg.go.dev/github.com/0xmzn/awelist).
 
 -----
 

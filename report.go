@@ -2,6 +2,9 @@ package awelist
 
 import "time"
 
+// ListReport contains link counts, status groups, and the original URLs.
+// Each link occurrence is counted in Links. Each normalized URL is counted
+// once in UniqueKeys. The original URLs are grouped by normalized URL in URLs.
 type ListReport struct {
 	LastEnrichedAt time.Time
 	Links          int
@@ -11,6 +14,9 @@ type ListReport struct {
 	URLs           map[string][]string
 }
 
+// Report is used to summarize the list and its enrichment status. Keys with
+// no stats are included in Pending. If lock is nil, all keys are pending and
+// LastEnrichedAt is zero. The list and lock are not changed.
 func Report(list List, lock *Lock) ListReport {
 	r := ListReport{
 		ByStatus: make(map[RepoStatus][]string),

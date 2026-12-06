@@ -6,6 +6,9 @@ import (
 	"github.com/gosimple/slug"
 )
 
+// AddLink is used to add a link to an existing category. The list is changed
+// in place. The path must contain the category titles from the root to the
+// target. A duplicate normalized title or exact URL is rejected.
 func AddLink(list *List, path []string, link Link) error {
 	if len(path) == 0 {
 		return fmt.Errorf("path cannot be empty when adding a link")
@@ -29,6 +32,11 @@ func AddLink(list *List, path []string, link Link) error {
 	return nil
 }
 
+// AddCategory is used to add a category to a list. The list is changed in
+// place. For a root category, an empty path or a path containing only "."
+// must be supplied. For a nested category, the titles from the root to the
+// parent must be supplied in order. A duplicate normalized title under
+// the same parent or at the root is rejected.
 func AddCategory(list *List, path []string, newCat Category) error {
 	if len(path) == 0 || (len(path) == 1 && path[0] == ".") {
 		for _, c := range *list {

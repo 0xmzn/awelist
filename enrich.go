@@ -8,10 +8,14 @@ import (
 	"github.com/0xmzn/awelist/internal/enricher"
 )
 
+// Enricher is configured for GitHub and GitLab with [NewEnricher].
 type Enricher struct {
 	orchestrator *enricher.Orchestrator
 }
 
+// NewEnricher is used to configure an [Enricher] with the supplied tokens.
+// If a check is due and its token is empty, the check is recorded as a
+// failure, not as [StatusNotFound].
 func NewEnricher(githubToken, gitlabToken string) (*Enricher, error) {
 	gitlab, err := enricher.NewGitlabProvider(gitlabToken)
 	if err != nil {
@@ -21,22 +25,36 @@ func NewEnricher(githubToken, gitlabToken string) (*Enricher, error) {
 	return &Enricher{orchestrator: enricher.NewOrchestrator(enricher.NewReconciler(), github, gitlab)}, nil
 }
 
+// EnrichOptions is used to set cache age and receive progress events.
 type EnrichOptions struct {
-	TTL     time.Duration
+	// TTL is the maximum age at which a cached result is reused without a check.
+	TTL time.Duration
+
+	// OnEvent can be set to receive progress and warnings during the check.
+	// The function is called synchronously. If it is nil, no events are sent.
 	OnEvent func(EnrichEvent)
 }
 
+// EnrichResult contains the results from one enrichment run. Entries in
+// Lock.Repos and Failed are indexed by normalized URL. For an original URL,
+// the outcome can be read with [EnrichResult.Lookup].
 type EnrichResult struct {
 	Lock    *Lock
 	Metrics []ProviderMetrics
 	Failed  map[string]string
 }
 
+// EnrichOutcome contains the available stats and failure details for one URL.
+// If a refresh failed, both fields can be set: Stats contains the cached
+// stats, and Failure contains the cause of the failed check.
 type EnrichOutcome struct {
 	Stats   *RepoStats
 	Failure string
 }
 
+// Lookup is used to read the outcome for the supplied URL. The URL is
+// normalized by the same rules as the input URLs. False is returned if
+// neither stats nor a failure was recorded for the normalized URL.
 func (r *EnrichResult) Lookup(url string) (EnrichOutcome, bool) {
 	key := (&Link{URL: url}).Key()
 	var outcome EnrichOutcome
@@ -48,7 +66,10 @@ func (r *EnrichResult) Lookup(url string) (EnrichOutcome, bool) {
 	return outcome, outcome.Stats != nil || failed
 }
 
+// EnrichEvent is a progress or warning event sent during an enrichment run.
 type EnrichEvent = enricher.Event
+
+// EnrichEventKind identifies the progress step or the type of warning.
 type EnrichEventKind = enricher.EventKind
 
 const (
@@ -61,10 +82,22 @@ const (
 	EnrichCompleted         = enricher.EventCompleted
 )
 
+// Enrich is used to check the links in a [List], including links in
+// subcategories. The list is not changed. Cache and error handling are
+// the same as in [Enricher.EnrichLinks].
 func (e *Enricher) Enrich(ctx context.Context, list List, previous *Lock, opts EnrichOptions) (*EnrichResult, error) {
 	return e.enrichKeys(ctx, list.Keys(), previous, opts)
 }
 
+// EnrichLinks is used to check a slice of repository URLs. URLs with the
+// same normalized key are checked once.
+//
+// If a previous [Lock] is supplied, cached results are reused according to
+// the TTL in [EnrichOptions]. If previous is nil, no cache is used.
+//
+// Provider failures are recorded in the result with any successful checks.
+// If context cancellation or a deadline is detected, a context error and
+// no result are returned.
 func (e *Enricher) EnrichLinks(ctx context.Context, urls []string, previous *Lock, opts EnrichOptions) (*EnrichResult, error) {
 	keys := make([]string, 0, len(urls))
 	seen := make(map[string]bool, len(urls))
