@@ -36,6 +36,22 @@ func TestGitlabProvider_enrichSingle(t *testing.T) {
 			expectedStars: 150,
 		},
 		{
+			name: "Success - Subgroup Project",
+			url:  "https://gitlab.com/tozd/go/fun/-/tree/main",
+			mockSetup: func() {
+				gock.New("https://gitlab.com").
+					Get("/api/v4/projects/tozd/go/fun").
+					Reply(200).
+					JSON(map[string]any{
+						"star_count":       10,
+						"archived":         false,
+						"last_activity_at": "2024-02-25T12:00:00Z",
+					})
+			},
+			wantErr:       false,
+			expectedStars: 10,
+		},
+		{
 			name: "Success - Missing last_activity_at",
 			url:  "https://gitlab.com/user/repo-no-activity",
 			mockSetup: func() {
