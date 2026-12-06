@@ -135,6 +135,56 @@ func TestOrchestrator_EnrichList(t *testing.T) {
 		}
 	})
 
+	t.Run("enriches every link that shares a url", func(t *testing.T) {
+		url := "https://github.com/dup/repo"
+		first, second := newLink(url), newLink(url)
+		yamlList := types.List{
+			{Title: "A", Links: []*types.Link{first}},
+			{Title: "B", Links: []*types.Link{second}},
+		}
+
+		var gotURLs []string
+		p := &mockProvider{
+			name:          "github",
+			canHandleFunc: func(u string) bool { return true },
+			enrichFunc: func(urls []string) (*ProviderAttemptResult, error) {
+				gotURLs = urls
+				return &ProviderAttemptResult{
+					EnrichedUrls: map[string]*types.GitRepoMetadata{url: {Stars: 7}},
+				}, nil
+			},
+		}
+
+		orch := NewOrchestrator(reconciler, p)
+		orch.EnrichList(yamlList, nil, 24*time.Hour)
+
+		if len(gotURLs) != 1 {
+			t.Errorf("expected provider to receive the url once, got %v", gotURLs)
+		}
+		for i, l := range []*types.Link{first, second} {
+			if l.RepoMetadata == nil || l.RepoMetadata.Stars != 7 {
+				t.Errorf("link %d: expected metadata with 7 stars, got %+v", i, l.RepoMetadata)
+			}
+		}
+	})
+
+	t.Run("reports a duplicated unhandled url once", func(t *testing.T) {
+		url := "https://unsupported.com"
+		yamlList := types.List{{Links: []*types.Link{newLink(url), newLink(url)}}}
+
+		p := &mockProvider{
+			name:          "github-only",
+			canHandleFunc: func(u string) bool { return false },
+		}
+
+		orch := NewOrchestrator(reconciler, p)
+		_, _, unhandled, _ := orch.EnrichList(yamlList, nil, 24*time.Hour)
+
+		if len(unhandled) != 1 {
+			t.Errorf("expected 1 unhandled url, got %v", unhandled)
+		}
+	})
+
 	t.Run("ignores urls with no matching provider", func(t *testing.T) {
 		yamlList := types.List{{Links: []*types.Link{newLink("https://unsupported.com")}}}
 
