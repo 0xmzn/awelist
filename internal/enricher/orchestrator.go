@@ -1,9 +1,8 @@
 package enricher
 
 import (
+	"context"
 	"errors"
-	"fmt"
-	"os"
 	"time"
 
 	"github.com/0xmzn/awelist/internal/types"
@@ -27,14 +26,17 @@ type Result struct {
 	Failed  map[string]string
 }
 
-func (o *Orchestrator) EnrichList(list types.List, prev *types.Lock, ttl time.Duration) (*Result, error) {
+func (o *Orchestrator) EnrichList(ctx context.Context, list types.List, prev *types.Lock, ttl time.Duration, onEvent func(Event)) (*Result, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
 	prevRepos := map[string]*types.RepoStats{}
 	if prev != nil {
 		prevRepos = prev.Repos
 	}
 
 	repos, pending := o.reconciler.Reconcile(list.Keys(), prevRepos, ttl)
-	fmt.Printf("Attempting to enrich %d links\n", len(pending))
+	emit(onEvent, Event{Kind: EventStarted, Count: len(pending)})
 
 	byProvider := make(map[Provider][]string)
 	for _, key := range pending {
@@ -58,15 +60,21 @@ func (o *Orchestrator) EnrichList(list types.List, prev *types.Lock, ttl time.Du
 		if len(keys) == 0 {
 			continue
 		}
-		fmt.Printf("Attempting to enrich %d links via %s\n", len(keys), p.Name())
+		emit(onEvent, Event{Kind: EventProviderStarted, Provider: p.Name(), Count: len(keys)})
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
 
-		results, err := p.Enrich(keys)
+		results, err := p.Enrich(ctx, keys, onEvent)
+		if ctxErr := ctx.Err(); ctxErr != nil {
+			return nil, ctxErr
+		}
 
 		var ratelimitErr *ErrProviderRateLimit
 		if errors.As(err, &ratelimitErr) {
-			fmt.Fprintf(os.Stderr, "warning: %s rate limit reached: %v\n", p.Name(), err)
+			emit(onEvent, Event{Kind: EventRateLimited, Provider: p.Name(), Err: err})
 		} else if err != nil {
-			fmt.Fprintf(os.Stderr, "warning: %s enrichment failed: %v\n", p.Name(), err)
+			emit(onEvent, Event{Kind: EventProviderFailed, Provider: p.Name(), Err: err})
 		}
 
 		if results == nil {
@@ -105,11 +113,14 @@ func (o *Orchestrator) EnrichList(list types.List, prev *types.Lock, ttl time.Du
 		}
 	}
 
-	fmt.Println("Enrichment complete.")
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
 	res.Lock = &types.Lock{
 		Version:   types.LockVersion,
 		UpdatedAt: time.Now(),
 		Repos:     repos,
 	}
+	emit(onEvent, Event{Kind: EventCompleted})
 	return res, nil
 }

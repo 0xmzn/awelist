@@ -1,12 +1,16 @@
 package enricher
 
-import "github.com/0xmzn/awelist/internal/types"
+import (
+	"context"
+
+	"github.com/0xmzn/awelist/internal/types"
+)
 
 type Provider interface {
 	Name() string
 	CanHandle(url string) bool
 
-	Enrich(urls []string) (*ProviderAttemptResult, error)
+	Enrich(ctx context.Context, urls []string, onEvent func(Event)) (*ProviderAttemptResult, error)
 }
 
 type ProviderAttemptResult struct {

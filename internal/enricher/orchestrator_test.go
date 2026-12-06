@@ -1,6 +1,7 @@
 package enricher
 
 import (
+	"context"
 	"errors"
 	"strings"
 	"testing"
@@ -42,7 +43,7 @@ func TestOrchestrator_EnrichList(t *testing.T) {
 			},
 		}
 
-		res, err := NewOrchestrator(reconciler, gh, gl).EnrichList(list, nil, 24*time.Hour)
+		res, err := NewOrchestrator(reconciler, gh, gl).EnrichList(t.Context(), list, nil, 24*time.Hour, nil)
 		if err != nil {
 			t.Fatalf("unexpected error: %v", err)
 		}
@@ -76,7 +77,7 @@ func TestOrchestrator_EnrichList(t *testing.T) {
 			},
 		}
 
-		res, _ := NewOrchestrator(reconciler, p).EnrichList(list, nil, 24*time.Hour)
+		res, _ := NewOrchestrator(reconciler, p).EnrichList(t.Context(), list, nil, 24*time.Hour, nil)
 
 		if len(got) != 1 || got[0] != "github.com/dup/repo" {
 			t.Errorf("provider got %v, want [github.com/dup/repo]", got)
@@ -90,7 +91,7 @@ func TestOrchestrator_EnrichList(t *testing.T) {
 		list := types.List{{Links: []*types.Link{newLink("https://www.Meetup.com/GoBerlin/"), newLink("https://meetup.com/GoBerlin")}}}
 
 		p := &mockProvider{name: "github", canHandleFunc: githubOnly}
-		res, _ := NewOrchestrator(reconciler, p).EnrichList(list, nil, 24*time.Hour)
+		res, _ := NewOrchestrator(reconciler, p).EnrichList(t.Context(), list, nil, 24*time.Hour, nil)
 
 		s := res.Lock.Repos["meetup.com/GoBerlin"]
 		if s == nil || s.Status != types.StatusUnsupported {
@@ -111,7 +112,7 @@ func TestOrchestrator_EnrichList(t *testing.T) {
 				return &ProviderAttemptResult{NotFoundUrls: map[string]bool{"github.com/gone/gone": true}}, nil
 			},
 		}
-		res, _ := NewOrchestrator(reconciler, p).EnrichList(list, nil, 24*time.Hour)
+		res, _ := NewOrchestrator(reconciler, p).EnrichList(t.Context(), list, nil, 24*time.Hour, nil)
 
 		s := res.Lock.Repos["github.com/gone/gone"]
 		if s == nil || s.Status != types.StatusNotFound || s.EnrichedAt.IsZero() {
@@ -132,9 +133,21 @@ func TestOrchestrator_EnrichList(t *testing.T) {
 				}, &ErrProviderRateLimit{ID: "github"}
 			},
 		}
-		res, err := NewOrchestrator(reconciler, p).EnrichList(list, nil, 24*time.Hour)
+		var events []Event
+		res, err := NewOrchestrator(reconciler, p).EnrichList(t.Context(), list, nil, 24*time.Hour, func(event Event) {
+			events = append(events, event)
+		})
 		if err != nil {
 			t.Fatalf("orchestrator should swallow provider errors, got %v", err)
+		}
+		if len(events) != 4 || events[0].Kind != EventStarted || events[0].Count != 2 ||
+			events[1].Kind != EventProviderStarted || events[1].Provider != "github" || events[1].Count != 2 ||
+			events[2].Kind != EventRateLimited || events[3].Kind != EventCompleted {
+			t.Fatalf("unexpected events: %+v", events)
+		}
+		var rateLimitErr *ErrProviderRateLimit
+		if !errors.As(events[2].Err, &rateLimitErr) || events[2].Provider != "github" {
+			t.Errorf("expected rate limit details, got %+v", events[2])
 		}
 
 		if res.Lock.Repos["github.com/a/a"] == nil {
@@ -158,7 +171,7 @@ func TestOrchestrator_EnrichList(t *testing.T) {
 				return nil, errors.New("boom")
 			},
 		}
-		res, _ := NewOrchestrator(reconciler, p).EnrichList(list, nil, 24*time.Hour)
+		res, _ := NewOrchestrator(reconciler, p).EnrichList(t.Context(), list, nil, 24*time.Hour, nil)
 
 		if res.Failed["github.com/a/a"] != "boom" {
 			t.Errorf("failed = %v", res.Failed)
@@ -177,7 +190,7 @@ func TestOrchestrator_EnrichList(t *testing.T) {
 				return &ProviderAttemptResult{SkippedUrls: map[string]string{"github.com/a/a": "502"}}, nil
 			},
 		}
-		res, _ := NewOrchestrator(reconciler, p).EnrichList(list, prev, 24*time.Hour)
+		res, _ := NewOrchestrator(reconciler, p).EnrichList(t.Context(), list, prev, 24*time.Hour, nil)
 
 		if res.Lock.Repos["github.com/a/a"] != old {
 			t.Errorf("expected stale entry to be kept, got %+v", res.Lock.Repos["github.com/a/a"])
@@ -200,7 +213,7 @@ func TestOrchestrator_EnrichList(t *testing.T) {
 				return &ProviderAttemptResult{}, nil
 			},
 		}
-		res, _ := NewOrchestrator(reconciler, p).EnrichList(list, prev, 24*time.Hour)
+		res, _ := NewOrchestrator(reconciler, p).EnrichList(t.Context(), list, prev, 24*time.Hour, nil)
 
 		if called {
 			t.Error("provider should not be called when every entry is fresh")
@@ -229,7 +242,7 @@ func TestOrchestrator_EnrichList(t *testing.T) {
 				}, nil
 			},
 		}
-		res, _ := NewOrchestrator(reconciler, p).EnrichList(list, nil, 24*time.Hour)
+		res, _ := NewOrchestrator(reconciler, p).EnrichList(t.Context(), list, nil, 24*time.Hour, nil)
 
 		if s := res.Lock.Repos["github.com/deep/repo"]; s == nil || s.Stars != 123 {
 			t.Errorf("entry = %+v", s)
@@ -245,7 +258,7 @@ type mockProvider struct {
 
 func (m *mockProvider) Name() string            { return m.name }
 func (m *mockProvider) CanHandle(u string) bool { return m.canHandleFunc(u) }
-func (m *mockProvider) Enrich(urls []string) (*ProviderAttemptResult, error) {
+func (m *mockProvider) Enrich(_ context.Context, urls []string, _ func(Event)) (*ProviderAttemptResult, error) {
 	if m.enrichFunc != nil {
 		return m.enrichFunc(urls)
 	}

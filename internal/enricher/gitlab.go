@@ -1,10 +1,10 @@
 package enricher
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"net/http"
-	"os"
 	"strconv"
 	"time"
 
@@ -38,13 +38,16 @@ func (p *GitlabProvider) CanHandle(rawURL string) bool {
 	return ok && repo.Host == urlkey.GitlabHost
 }
 
-func (p *GitlabProvider) Enrich(urls []string) (*ProviderAttemptResult, error) {
+func (p *GitlabProvider) Enrich(ctx context.Context, urls []string, onEvent func(Event)) (*ProviderAttemptResult, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
 	results := make(map[string]*types.GitRepoMetadata)
 	notFound := make(map[string]bool)
 	skipped := make(map[string]string)
 
 	if p.token == "" {
-		fmt.Fprintln(os.Stderr, "warning: GITLAB_TOKEN not set, skipping GitLab enrichment")
+		emit(onEvent, Event{Kind: EventMissingCredential, Provider: p.Name(), Credential: "GITLAB_TOKEN"})
 		for _, u := range urls {
 			skipped[u] = "GITLAB_TOKEN not set"
 		}
@@ -60,7 +63,10 @@ func (p *GitlabProvider) Enrich(urls []string) (*ProviderAttemptResult, error) {
 	failedLinks := 0
 
 	for _, u := range urls {
-		meta, err := p.enrichSingle(u)
+		meta, err := p.enrichSingle(ctx, u)
+		if ctxErr := ctx.Err(); ctxErr != nil {
+			return nil, ctxErr
+		}
 		if err != nil {
 			failedLinks++
 			var rateLimitErr *ErrProviderRateLimit
@@ -104,13 +110,13 @@ func (p *GitlabProvider) Enrich(urls []string) (*ProviderAttemptResult, error) {
 	}, nil
 }
 
-func (p *GitlabProvider) enrichSingle(u string) (*types.GitRepoMetadata, error) {
+func (p *GitlabProvider) enrichSingle(ctx context.Context, u string) (*types.GitRepoMetadata, error) {
 	projectPath, err := p.getPath(u)
 	if err != nil {
 		return nil, err
 	}
 
-	project, resp, err := p.client.Projects.GetProject(projectPath, nil)
+	project, resp, err := p.client.Projects.GetProject(projectPath, nil, gitlab.WithContext(ctx))
 
 	if err != nil {
 		if resp != nil && resp.StatusCode == http.StatusTooManyRequests {

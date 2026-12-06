@@ -4,8 +4,8 @@ import (
 	"fmt"
 	"os"
 
+	"github.com/0xmzn/awelist/internal/awelist"
 	"github.com/0xmzn/awelist/internal/cli"
-	"github.com/0xmzn/awelist/internal/enricher"
 	"github.com/0xmzn/awelist/internal/store"
 )
 
@@ -17,17 +17,15 @@ func main() {
 
 	store := store.New(app.ListFile, app.LockFile)
 
-	glProvider, err := enricher.NewGitlabProvider(glToken)
+	enricher, err := awelist.NewEnricher(ghToken, glToken)
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "Error: failed to initialize GitLab provider: %v\n", err)
+		fmt.Fprintf(os.Stderr, "Error: %v\n", err)
 		os.Exit(1)
 	}
 
-	orch := enricher.NewOrchestrator(enricher.NewReconciler(), enricher.NewGithubProvider(ghToken), glProvider)
-
 	deps := &cli.Dependencies{
 		Store:    store,
-		Enricher: orch,
+		Enricher: enricher,
 	}
 
 	err = ctx.Run(deps)

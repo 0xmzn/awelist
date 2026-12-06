@@ -144,7 +144,7 @@ func TestGitlabProvider_enrichSingle(t *testing.T) {
 				client: glClient,
 			}
 
-			results, err := provider.enrichSingle(tt.url)
+			results, err := provider.enrichSingle(t.Context(), tt.url)
 
 			if (err != nil) != tt.wantErr {
 				t.Errorf("enrichSingle() error = %v, wantErr %v", err, tt.wantErr)
