@@ -10,11 +10,20 @@ import (
 	"github.com/gosimple/slug"
 )
 
+// RenderOptions is used to select text or HTML output and name the template.
 type RenderOptions struct {
-	HTML         bool
+	// HTML can be set to use html/template. Text output is used by default.
+	HTML bool
+
+	// TemplateName is used in errors and to select a matching named template.
+	// If it is empty, "awelist" is used.
 	TemplateName string
 }
 
+// Render is used to write template output to w. Template text, not a file
+// path, must be supplied as source. If lock is nil, repository metadata is
+// omitted. The list and lock are not changed. If execution fails after
+// output is started, partial output can be written to w.
 func Render(w io.Writer, source string, list List, lock *Lock, opts RenderOptions) error {
 	name := opts.TemplateName
 	if name == "" {

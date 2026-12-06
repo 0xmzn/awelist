@@ -44,9 +44,13 @@ go build ./cmd/awelist
 
 ## Go API
 
-Import `github.com/0xmzn/awelist` from a Go program. If you already parse your
-README, pass the URLs you extract directly to `EnrichLinks`. No YAML or lock
-file is required.
+Awelist can be used as a Go package without the CLI. URLs from an existing
+parser can be supplied to `EnrichLinks`. If a category tree is already
+available as an `awelist.List`, it can be supplied to `Enrich` instead.
+
+In this example, GitHub repository metadata is requested for one URL. A
+GitHub token must be set in `GITHUB_TOKEN` before the example is run. No YAML
+or lock file is required.
 
 ```go
 package main
@@ -86,17 +90,19 @@ func main() {
 }
 ```
 
-Use `Enrich` instead if you have an `awelist.List` with categories and
-subcategories. Both methods deduplicate lookups by normalized URL, and
-`Lookup` accepts the original URL. A failed refresh can return both a failure
-and cached stats; check `Failure` before treating the stats as current.
-`StatusNotFound` means the repository did not resolve with the credentials
-used, not that the original URL is definitely broken. `StatusUnsupported`
-means no provider checked the URL. A zero `LastUpdate` means no commit date
-was available. Your program decides what counts as stale and how to report it.
+The outcome is read with `Lookup` using the original URL. A repository status
+or a check failure is printed. `StatusNotFound` means the repository could
+not be resolved with the supplied credentials. It is not proof that the
+original link is broken. `StatusUnsupported` means the URL is not supported
+by any provider. A zero `LastUpdate` means no date was available.
 
-To reuse cached results, pass the previous result's `Lock` and set
-`EnrichOptions.TTL` to how long you want results to be considered fresh.
+Recent results can be reused if the previous result's `Lock` and a positive
+`EnrichOptions.TTL` are supplied. If a refresh fails, both cached stats and
+a failure can be returned. The `Failure` field must be checked before the
+stats are used as current data.
+
+The [Go API reference](https://pkg.go.dev/github.com/0xmzn/awelist) includes
+method details and more examples.
 
 -----
 
