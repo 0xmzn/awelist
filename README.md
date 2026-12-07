@@ -1,6 +1,6 @@
 # `awelist`: A CLI Tool and Go Package for Managing Awesome Lists
 
-`awelist` is a Go CLI and a Go package that automate maintaining and publishing "[Awesome Lists](https://github.com/sindresorhus/awesome)." It fetches metadata for listed projects and generates a formatted output file. The same functionality is exposed as a command-line tool and as a Go API.
+`awelist` provides both a Go CLI and a Go package for maintaining and publishing "[Awesome Lists](https://github.com/sindresorhus/awesome)." It fetches metadata for listed projects and generates a formatted output file.
 
 The initial proposal that led to this tool is [here](https://github.com/avelino/awesome-go/issues/5662).
 
@@ -16,15 +16,17 @@ The initial proposal that led to this tool is [here](https://github.com/avelino/
 
 -----
 
-## Installation
+## CLI
 
-### Using `go install`
+### Installation
+
+#### Using `go install`
 
 ```bash
 go install github.com/0xmzn/awelist/cmd/awelist@latest
 ```
 
-### Build from source
+#### Build from source
 
 1. Clone the repository:
 
@@ -40,9 +42,134 @@ go mod tidy
 go build ./cmd/awelist
 ```
 
+### Usage
+
+The CLI has five main commands: `import`, `add`, `enrich`, `generate` and `report`.
+
+```
+Usage: awelist <command> [flags]
+
+A CLI tool for managing awesome lists
+
+Flags:
+  -h, --help                   Show context-sensitive help.
+      --file="awelist.yaml"    Path to awelist.yaml.
+      --lock="awelist.lock"
+                               Path to awelist.lock.
+
+Commands:
+  add link        Add a new link to a category.
+  add category    Add a new subcategory to a category.
+  enrich          Enrich YAML file. on success, awelist.lock file will be
+                  created.
+  generate        Generate file from template. uses dry data if
+                  awelist.lock does not exist.
+  import          Create awelist.yaml from an existing awesome list README.
+  report          Show details from the last enrichment.
+
+Run "awelist <command> --help" for more information on a command.
+```
+
+#### Import an existing list
+
+The `import` command reads an awesome list README and writes its categories and links to `awelist.yaml`.
+
+```bash
+awelist import README.md
+curl -s https://raw.githubusercontent.com/avelino/awesome-go/main/README.md | awelist import -
+```
+
+It refuses to overwrite an existing `awelist.yaml` unless you pass `--force`. `--json` prints a summary (title, number of categories and links, entry styles found, skipped sections) to stdout.
+
+The parser understands the common awesome list layouts: list items starting with a link (`- [Name](url) - Description.`), headings that are links followed by a description paragraph, and items where a name or a short label comes before the link. Tables of contents, contributing, and license sections are skipped. Tables aren't supported yet.
+
+#### Add a new link or category
+
+The `add` command appends new items to your list.
+
+##### Adding a link
+
+```bash
+awelist add link --title "Zap" --description "Blazing fast, structured, leveled logging in Go." --url "github.com/uber-go/zap" "Logging"
+```
+
+`"Logging"` is the target category. Case and formatting don't matter (awelist normalizes them), but the category itself needs to exist in your list.
+
+##### Adding a category
+
+```bash
+awelist add category --title "Logging" --description "All things logging" "Utilites"
+```
+
+To add a category to the top-level list, use `.` as the path:
+
+```bash
+awelist add category --title "Logging" --description "All things logging" .
+```
+
+#### Enrich the list with metadata
+
+The `enrich` command fetches metadata for each repository and writes it to `awelist.lock`. See [awelist.lock](awelist.lock) for an example.
+
+```bash
+awelist enrich
+```
+By default, awelist reads from `awelist.yaml` in the current directory. Use the `--file` global flag to specify a different file.
+
+Cached enrichments go stale after 24 hours. Change this with `--ttl`:
+
+```bash
+awelist enrich --ttl 48h
+```
+
+Only stale or new repositories are fetched. Repositories that fail temporarily (missing token, rate limit, network errors) aren't written to the lock file, so the next `enrich` retries them.
+
+##### Supported providers
+
+Awelist supports two providers:
+
+| Provider | Detected URLs | Metadata Fetched |
+| :--- | :--- | :--- |
+| **GitHub** | `github.com/*` | Stars, archived status, last commit date |
+| **GitLab** | `gitlab.com/*` | Stars, archived status, last commit date |
+
+Links that don't match a supported provider are recorded as `unsupported`.
+
+##### API keys
+
+Awelist reads API keys from environment variables. You only need a key for the provider you're using.
+
+- GitHub: `GITHUB_TOKEN`
+- GitLab: `GITLAB_TOKEN`
+
+#### Show the state of the last enrichment
+
+```bash
+awelist report
+```
+
+`report` lists unsupported links, repositories that weren't found (deleted, renamed or private), and links that haven't been enriched yet.
+
+#### Generate a new `README.md`
+
+The `generate` command renders a template from `awelist.yaml`, adding repository stats from `awelist.lock`. If the lock file doesn't exist, it renders without stats and makes no remote calls.
+```bash
+awelist generate my-template.md > README.md
+```
+
+See [templates/readme.template](templates/readme.template) for an example template.
+
 -----
 
-## Go API
+## Go package
+
+The same functionality is available as a Go API. The package can be imported from `github.com/0xmzn/awelist`.
+
+```bash
+go get github.com/0xmzn/awelist
+```
+
+### Example
 
 Repository metadata can be requested for a slice of URLs with `EnrichLinks`
 or for an `awelist.List` with `Enrich`.
@@ -107,125 +234,6 @@ More details are provided in the [Go API reference](https://pkg.go.dev/github.co
 
 -----
 
-## Usage
-
-The tool has five main commands: `import`, `add`, `enrich`, `generate` and `report`.
-
-```
-Usage: awelist <command> [flags]
-
-A CLI tool for managing awesome lists
-
-Flags:
-  -h, --help                   Show context-sensitive help.
-      --file="awelist.yaml"    Path to awelist.yaml.
-      --lock="awelist.lock"
-                               Path to awelist.lock.
-
-Commands:
-  add link        Add a new link to a category.
-  add category    Add a new subcategory to a category.
-  enrich          Enrich YAML file. on success, awelist.lock file will be
-                  created.
-  generate        Generate file from template. uses dry data if
-                  awelist.lock does not exist.
-  import          Create awelist.yaml from an existing awesome list README.
-  report          Show details from the last enrichment.
-
-Run "awelist <command> --help" for more information on a command.
-```
-
-### Import an existing list
-
-The `import` command reads an awesome list README and writes its categories and links to `awelist.yaml`.
-
-```bash
-awelist import README.md
-curl -s https://raw.githubusercontent.com/avelino/awesome-go/main/README.md | awelist import -
-```
-
-It refuses to overwrite an existing `awelist.yaml` unless you pass `--force`. `--json` prints a summary (title, number of categories and links, entry styles found, skipped sections) to stdout.
-
-The parser understands the common awesome list layouts: list items starting with a link (`- [Name](url) - Description.`), headings that are links followed by a description paragraph, and items where a name or a short label comes before the link. Tables of contents, contributing, and license sections are skipped. Tables aren't supported yet.
-
-### Add a new link or category
-
-The `add` command appends new items to your list.
-
-#### Adding a link
-
-```bash
-awelist add link --title "Zap" --description "Blazing fast, structured, leveled logging in Go." --url "github.com/uber-go/zap" "Logging"
-```
-
-`"Logging"` is the target category. Case and formatting don't matter (awelist normalizes them), but the category itself needs to exist in your list.
-
-#### Adding a category
-
-```bash
-awelist add category --title "Logging" --description "All things logging" "Utilites"
-```
-
-To add a category to the top-level list, use `.` as the path:
-
-```bash
-awelist add category --title "Logging" --description "All things logging" .
-```
-
-### Enrich the list with metadata
-
-The `enrich` command fetches metadata for each repository and writes it to `awelist.lock`. See [awelist.lock](awelist.lock) for an example.
-
-```bash
-awelist enrich
-```
-By default, awelist reads from `awelist.yaml` in the current directory. Use the `--file` global flag to specify a different file.
-
-Cached enrichments go stale after 24 hours. Change this with `--ttl`:
-
-```bash
-awelist enrich --ttl 48h
-```
-
-Only stale or new repositories are fetched. Repositories that fail temporarily (missing token, rate limit, network errors) aren't written to the lock file, so the next `enrich` retries them.
-
-#### Supported providers
-
-Awelist supports two providers:
-
-| Provider | Detected URLs | Metadata Fetched |
-| :--- | :--- | :--- |
-| **GitHub** | `github.com/*` | Stars, archived status, last commit date |
-| **GitLab** | `gitlab.com/*` | Stars, archived status, last commit date |
-
-Links that don't match a supported provider are recorded as `unsupported`.
-
-#### API keys
-
-Awelist reads API keys from environment variables. You only need a key for the provider you're using.
-
-- GitHub: `GITHUB_TOKEN`
-- GitLab: `GITLAB_TOKEN`
-
-### Show the state of the last enrichment
-
-```bash
-awelist report
-```
-
-`report` lists unsupported links, repositories that weren't found (deleted, renamed or private), and links that haven't been enriched yet.
-
-### Generate a new `README.md`
-
-The `generate` command renders a template from `awelist.yaml`, adding repository stats from `awelist.lock`. If the lock file doesn't exist, it renders without stats and makes no remote calls.
-```bash
-awelist generate my-template.md > README.md
-```
-
-See [templates/readme.template](templates/readme.template) for an example template.
-
------
-
 ## The lock file (`awelist.lock`)
 
 The lock file holds repository stats only, with no list structure, keyed by **normalized URL**. Stats from several lists can be combined by merging their `repos` maps.
@@ -260,7 +268,7 @@ The lock file holds repository stats only, with no list structure, keyed by **no
 | `stars`, `is_archived`, `last_update` | Repository stats (`ok` only). Omitted when zero or false. |
 | `enriched_at` | When the entry was last fetched (`ok` and `not_found`). |
 
-#### URL normalization
+### URL normalization
 
 Keys are built from the link URL:
 
