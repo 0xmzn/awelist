@@ -1,5 +1,6 @@
-// Package awelist is used to import, edit, enrich, and render awesome lists.
-// An awesome list is a collection of links grouped by category.
+// Package awelist is the core library used by the awelist CLI to import, edit,
+// enrich, and render awesome lists. An awesome list is a collection of links
+// grouped by category.
 //
 // A [List] can be supplied directly or produced from Markdown with
 // [ImportMarkdown]. Repository metadata can be requested for a [List]

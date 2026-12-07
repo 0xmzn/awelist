@@ -1,6 +1,6 @@
-# `awelist`: A CLI Tool for Managing Awesome Lists
+# `awelist`: A CLI Tool and Go Package for Managing Awesome Lists
 
-`awelist` is a Go CLI that automates maintaining and publishing "[Awesome Lists](https://github.com/sindresorhus/awesome)." It fetches metadata for listed projects and generates a formatted output file.
+`awelist` is a Go CLI and a Go package that automate maintaining and publishing "[Awesome Lists](https://github.com/sindresorhus/awesome)." It fetches metadata for listed projects and generates a formatted output file. The same functionality is exposed as a command-line tool and as a Go API.
 
 The initial proposal that led to this tool is [here](https://github.com/avelino/awesome-go/issues/5662).
 
