@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.3.1](https://github.com/0xmzn/awelist/compare/v0.3.0...v0.3.1) (2026-12-07)
+
+
+### Documentation
+
+* advertise awelist as both a cli and a go package ([#25](https://github.com/0xmzn/awelist/issues/25)) ([7bb0473](https://github.com/0xmzn/awelist/commit/7bb0473f04ee89ac177453ac16c9595a2641c7de))
+* restructure readme into cli and go-package sections ([#27](https://github.com/0xmzn/awelist/issues/27)) ([92246e6](https://github.com/0xmzn/awelist/commit/92246e60b592c53271bfa08e4e4fd5ab1ec9ef47))
+
 ## [0.3.0](https://github.com/0xmzn/awelist/compare/v0.2.0...v0.3.0) (2026-12-06)
 
 
